@@ -22,10 +22,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { motion, AnimatePresence, type Variants } from "framer-motion";
 import { useState } from "react";
 import { Card, CardContent } from "../../../../components/ui/card";
+import type { MarketVariationItem } from "../../../market-movers/components/market-variation-section";
 
 interface DashboardTabsProps {
     assets: AssetData[];
     isLoading: boolean;
+    dailyQuotes: MarketVariationItem[];
 }
 
 const tabContentVariants: Variants = {
@@ -54,7 +56,7 @@ const tabContentVariants: Variants = {
     },
 };
 
-export function DashboardTabs({ assets, isLoading }: DashboardTabsProps) {
+export function DashboardTabs({ assets, isLoading, dailyQuotes }: DashboardTabsProps) {
     const [activeTab, setActiveTab] = useState("prices");
 
     // Si está cargando y no hay activos previos, mostrar skeleton
@@ -88,7 +90,7 @@ export function DashboardTabs({ assets, isLoading }: DashboardTabsProps) {
     const renderTabContent = () => {
         switch (activeTab) {
             case "prices":
-                return <PriceAnalysisTable assets={assets} />;
+                return <PriceAnalysisTable assets={assets} dailyQuotes={dailyQuotes} />;
             case "fundamentals":
                 return <FundamentalsTable assets={assets} />;
             case "correlation":

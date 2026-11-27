@@ -1,0 +1,54 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import type { AssetData } from '../../../../types/dashboard';
+import { PriceAnalysisTable } from './price-analysis-table';
+
+vi.mock('../../../../components/ui/theme-provider', () => ({
+  useTheme: () => ({ theme: 'light' }),
+}));
+vi.mock('../../../../components/ui/asset-logo', () => ({ AssetLogo: () => null }));
+vi.mock('../../../../hooks/use-prefetch-asset', () => ({
+  usePrefetchAsset: () => ({ prefetchAssetIfNotCached: vi.fn() }),
+}));
+vi.mock('../../../../hooks/use-plan-feature', () => ({
+  usePlanFeature: () => ({ hasAccess: true, upgradeMessage: '' }),
+}));
+vi.mock('../../../../hooks/use-us-market-session', () => ({
+  useUsMarketSession: () => ({ phase: 'pre-market' }),
+}));
+vi.mock('../../../portfolio/components', () => ({ AddTransactionModal: () => null }));
+vi.mock('../../../../utils/export-pdf', () => ({ exportToPdf: vi.fn() }));
+
+describe('PriceAnalysisTable', () => {
+  it('shows the selected asset daily variation and extended price in its card', () => {
+    const asset = {
+      profile: { symbol: 'AAPL', companyName: 'Apple', image: '', currency: 'USD' },
+      quote: { symbol: 'AAPL', name: 'Apple', price: 100, change: 1, changePercentage: 1 },
+      historicalReturns: [],
+      stockPriceChange: {},
+      priceTargetConsensus: {},
+    } as unknown as AssetData;
+    const quote = {
+      symbol: 'AAPL',
+      name: 'Apple',
+      price: { value: 100 },
+      change: { value: 1 },
+      changePercent: { value: 1 },
+      preMarketPrice: { value: 105 },
+      preMarketChange: { value: 6 },
+      preMarketChangePercent: { value: 6 },
+    };
+
+    render(
+      <MemoryRouter>
+        <PriceAnalysisTable assets={[asset]} dailyQuotes={[quote]} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Variación diaria')).toBeInTheDocument();
+    expect(screen.getByText('Pre-market')).toBeInTheDocument();
+    expect(screen.getByText('+6.00%')).toBeInTheDocument();
+    expect(screen.getByText('$105.00')).toBeInTheDocument();
+  });
+});

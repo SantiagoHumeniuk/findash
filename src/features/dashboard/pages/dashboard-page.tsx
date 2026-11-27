@@ -24,7 +24,6 @@ import { AssetData } from "../../../types/dashboard";
 import { ErrorBoundary } from "../../../components/error-boundary";
 import { PortfolioSelector } from "../../portfolio/components/portfolio-selector";
 import { DashboardGuide } from "../components/onboarding/dashboard-guide";
-import { MarketVariationSection } from "../../market-movers/components/market-variation-section";
 import { UsMarketStatus } from "../../../components/ui/us-market-status";
 import { useUsMarketSession } from "../../../hooks/use-us-market-session";
 
@@ -326,28 +325,11 @@ function DashboardPageContent() {
                         </Button>
                     </div>
 
-                    <MarketVariationSection
-                        title="Variación diaria"
-                        description="Variación de los activos seleccionados, incluyendo pre-market o post-market cuando hay cotización disponible."
-                        items={(marketVariation.data ?? []).map((quote) => ({
-                            symbol: quote.symbol,
-                            name: quote.name,
-                            price: quote.price,
-                            change: quote.change,
-                            changePercent: quote.changePercent,
-                            preMarketPrice: quote.preMarketPrice,
-                            preMarketChange: quote.preMarketChange,
-                            preMarketChangePercent: quote.preMarketChangePercent,
-                            postMarketPrice: quote.postMarketPrice,
-                            postMarketChange: quote.postMarketChange,
-                            postMarketChangePercent: quote.postMarketChangePercent,
-                        }))}
-                        isLoading={marketVariation.isLoading}
-                        error={marketVariation.isError}
-                        session={marketSession}
-                        showStatus={false}
+                    <DashboardTabs
+                        assets={assets}
+                        isLoading={isLoading}
+                        dailyQuotes={marketVariation.data ?? []}
                     />
-                    <DashboardTabs assets={assets} isLoading={isLoading} />
                 </motion.div>
             )}
             

@@ -20,6 +20,9 @@ import { usePrefetchAsset } from "../../../../hooks/use-prefetch-asset";
 import { usePlanFeature } from "../../../../hooks/use-plan-feature";
 import { mapYahooPeriodChange } from "../../../../services/api/yahoo-finance-mappers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../../../components/ui/select";
+import { getMarketMovement } from "../../../../lib/us-market-session";
+import { useUsMarketSession } from "../../../../hooks/use-us-market-session";
+import type { MarketVariationItem } from "../../../market-movers/components/market-variation-section";
 
 // --- Tipos Auxiliares ---
 interface PreparedAssetRow {
@@ -28,6 +31,7 @@ interface PreparedAssetRow {
     image: string;
     currentPrice: number | null;
     dayChange: number | null;
+    dayPeriod: string;
     monthChange: number | null;
     yearChange: number | null;
     stdDev: number | null;
@@ -38,6 +42,7 @@ interface PreparedAssetRow {
 
 interface PriceAnalysisTableProps {
     assets: AssetData[];
+    dailyQuotes?: MarketVariationItem[];
 }
 
 type SortKey = 'symbol' | 'currentPrice' | 'dayChange' | 'monthChange' | 'yearChange' | 'stdDev' | 'sharpeRatio' | 'targetConsensus';
@@ -73,20 +78,27 @@ const getReturnColor = (value: number | null) =>
             : 'text-rose-600 dark:text-rose-400';
 
 // --- Componente Principal ---
-export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ assets }: PriceAnalysisTableProps) {
+export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ assets, dailyQuotes = [] }: PriceAnalysisTableProps) {
     const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: "symbol", dir: "asc" });
     const { theme } = useTheme();
+    const marketSession = useUsMarketSession();
     const [buyModalInfo, setBuyModalInfo] = useState({ isOpen: false, ticker: null as string | null, price: null as number | null });
 
     // Hooks de Optimización y UX
     const { prefetchAssetIfNotCached } = usePrefetchAsset();
     const { hasAccess: canExportPdf, upgradeMessage } = usePlanFeature('exportPdf');
+    const dailyQuotesBySymbol = useMemo(
+        () => new Map(dailyQuotes.map((quote) => [quote.symbol, quote])),
+        [dailyQuotes],
+    );
 
     // Preparación de datos y cálculos al vuelo
     const preparedAssets = useMemo((): PreparedAssetRow[] => {
         return assets.map(asset => {
             const history = asset.historicalReturns || [];
-            const latestPrice = asset.quote?.price ?? null;
+            const marketQuote = dailyQuotesBySymbol.get(asset.profile.symbol);
+            const movement = marketQuote ? getMarketMovement(marketQuote, marketSession.phase) : null;
+            const latestPrice = movement?.price ?? asset.quote?.price ?? null;
 
             // 1. Calcular Retornos Diarios (Index 0 = Antiguo -> Index N = Nuevo)
             const returns: number[] = [];
@@ -105,7 +117,10 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                 companyName: asset.profile.companyName,
                 image: asset.profile.image,
                 currentPrice: latestPrice,
-                dayChange: asset.quote?.changePercentage ?? null,
+                dayChange: movement?.changePercent ?? asset.quote?.changePercentage ?? null,
+                dayPeriod: movement?.isExtended
+                    ? marketSession.phase === 'pre-market' ? 'Pre-market' : 'Post-market'
+                    : 'Última rueda',
                 monthChange: asset.dataSource === 'Yahoo Finance'
                     ? mapYahooPeriodChange(history, 1) ?? asset.stockPriceChange["1M"] ?? null
                     : asset.stockPriceChange["1M"] ?? null,
@@ -118,7 +133,7 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                 original: asset
             };
         });
-    }, [assets]);
+    }, [assets, dailyQuotesBySymbol, marketSession.phase]);
 
     // Lógica de Ordenamiento
     const sortedAssets = useMemo(() => {
@@ -247,7 +262,7 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
                         {sortedAssets.map(asset => {
                             const metrics = [
-                                { label: 'Cambio diario', value: formatPercent(asset.dayChange), className: getReturnColor(asset.dayChange) },
+                                { label: 'Variación diaria', value: formatPercent(asset.dayChange), className: getReturnColor(asset.dayChange), caption: asset.dayPeriod },
                                 { label: 'Cambio mensual', value: formatPercent(asset.monthChange), className: getReturnColor(asset.monthChange) },
                                 { label: 'Cambio anual', value: formatPercent(asset.yearChange), className: getReturnColor(asset.yearChange) },
                                 { label: 'Volatilidad', value: formatMagnitudePercent(asset.stdDev), className: 'text-foreground' },
@@ -298,6 +313,9 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                                                     <p className={`mt-1 truncate text-sm font-semibold tabular-nums ${metric.className}`}>
                                                         {metric.value}
                                                     </p>
+                                                    {metric.caption && (
+                                                        <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{metric.caption}</p>
+                                                    )}
                                                 </div>
                                             ))}
                                         </div>
