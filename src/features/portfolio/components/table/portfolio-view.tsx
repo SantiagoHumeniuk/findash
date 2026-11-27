@@ -27,9 +27,16 @@ import { generateAdvisory } from '../../lib/advisory-engine';
 import { RecommendationModal } from '../modals/recommendation-modal';
 import { TransactionHistory } from './transaction-history';
 import { fetchYahooMarketQuotes } from '../../../../services/api/yahoo-finance-api';
-import { MarketVariationSection, type MarketVariationItem } from '../../../market-movers/components/market-variation-section';
+import type { MarketVariationItem } from '../../../market-movers/components/market-variation-section';
 import { useUsMarketSession } from '../../../../hooks/use-us-market-session';
+import { getMarketMovement } from '../../../../lib/us-market-session';
 import { isLocalPortfolioSymbol } from '../../lib/local-assets';
+
+interface HoldingDailyMovement {
+  profitLoss: number | null;
+  percent: number | null;
+  previousMarketValue: number | null;
+}
 
 export const PortfolioView = React.memo(function PortfolioView({ holdings, transactions, portfolioData, onDeleteAsset, onAddMore, onSell }: PortfolioViewProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'marketValue', desc: true }]);
@@ -77,6 +84,36 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
       postMarketChangePercent: quote.postMarketChangePercent,
     })),
   ], [holdings, marketVariation.data]);
+  const dailyMovementsBySymbol = useMemo<Map<string, HoldingDailyMovement>>(() => {
+    const quotesBySymbol = new Map(marketVariationItems.map((quote) => [quote.symbol, quote]));
+
+    return new Map<string, HoldingDailyMovement>(holdings.map((holding) => {
+      const symbol = holding.symbol.replace(/\.BA$/, '');
+      const marketQuote = quotesBySymbol.get(symbol);
+      const movement = marketQuote ? getMarketMovement(marketQuote, marketSession.phase) : null;
+      const quote = holding.assetData.quote;
+      const currentPrice = movement?.price ?? quote?.price ?? null;
+      const changePercent = movement?.isExtended
+        ? movement.changePercent
+        : movement?.changePercent ?? quote?.changePercentage ?? null;
+      const rawChange = movement?.isExtended
+        ? movement.change
+        : movement?.change ?? quote?.change ?? null;
+      const change = typeof rawChange === 'number' && Number.isFinite(rawChange)
+        ? rawChange
+        : typeof changePercent === 'number' && Number.isFinite(changePercent) && changePercent > -100 && currentPrice !== null
+          ? currentPrice - currentPrice / (1 + changePercent / 100)
+          : null;
+
+      return [holding.symbol, {
+        profitLoss: change === null ? null : holding.quantity * change,
+        percent: typeof changePercent === 'number' && Number.isFinite(changePercent) ? changePercent : null,
+        previousMarketValue: change === null || currentPrice === null
+          ? null
+          : holding.quantity * (currentPrice - change),
+      }] as const;
+    }));
+  }, [holdings, marketVariationItems, marketSession.phase]);
   const totalMarketValue = useMemo(
     () => holdings.reduce((sum, holding) => sum + holding.marketValue, 0),
     [holdings],
@@ -87,6 +124,20 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
   );
   const totalPl = totalMarketValue - totalInvested;
   const totalPlPercent = totalInvested > 0 ? (totalPl / totalInvested) * 100 : 0;
+  const totalDailyMovement = useMemo(() => {
+    const movements = [...dailyMovementsBySymbol.values()];
+    const complete = movements.every((movement) =>
+      movement.profitLoss !== null && movement.previousMarketValue !== null,
+    );
+    if (!complete) return { profitLoss: null, percent: null };
+
+    const profitLoss = movements.reduce((sum, movement) => sum + (movement.profitLoss ?? 0), 0);
+    const previousMarketValue = movements.reduce((sum, movement) => sum + (movement.previousMarketValue ?? 0), 0);
+    return {
+      profitLoss,
+      percent: previousMarketValue > 0 ? (profitLoss / previousMarketValue) * 100 : null,
+    };
+  }, [dailyMovementsBySymbol]);
   const maxAllocation = useMemo(
     () => Math.max(0, ...holdings.map((holding) => totalMarketValue > 0 ? (holding.marketValue / totalMarketValue) * 100 : 0)),
     [holdings, totalMarketValue],
@@ -175,6 +226,31 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
       },
     },
     {
+      id: 'dailyVariation',
+      accessorFn: (row) => dailyMovementsBySymbol.get(row.symbol)?.profitLoss ?? null,
+      header: 'Variación diaria',
+      cell: ({ row }) => {
+        const movement = dailyMovementsBySymbol.get(row.original.symbol);
+        const color = (movement?.profitLoss ?? 0) >= 0
+          ? 'text-green-500 font-medium'
+          : 'text-red-500 font-medium';
+        return (
+          <span className="block whitespace-nowrap text-right tabular-nums">
+            <span className={`block ${color}`}>
+              {movement?.profitLoss === null || movement?.profitLoss === undefined
+                ? 'N/D'
+                : formatCurrency(movement.profitLoss)}
+            </span>
+            <span className={`block text-xs ${color}`}>
+              {movement?.percent === null || movement?.percent === undefined
+                ? 'N/D'
+                : formatPercent(movement.percent)}
+            </span>
+          </span>
+        );
+      },
+    },
+    {
       accessorKey: 'holdingDays',
       header: 'Días',
       cell: ({ getValue }) => <span>{getValue() as number}d</span>,
@@ -237,7 +313,7 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
         );
       },
     },
-  ], [onAddMore, onSell, onDeleteAsset, portfolioData, holdings, totalMarketValue, maxAllocation]);
+  ], [onAddMore, onSell, onDeleteAsset, portfolioData, holdings, totalMarketValue, maxAllocation, dailyMovementsBySymbol]);
 
   const table = useReactTable({
     data: holdings,
@@ -250,16 +326,6 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
 
   return (
     <>
-    {holdings.length > 0 && (
-      <MarketVariationSection
-        title="Variación diaria"
-        description="Variación por activo, incluyendo pre-market o post-market cuando hay cotización disponible."
-        session={marketSession}
-        items={marketVariationItems}
-        isLoading={marketVariation.isLoading}
-        error={marketVariation.isError}
-      />
-    )}
     <Tabs defaultValue="positions">
       <Card className="overflow-hidden">
         <CardHeader className="p-0">
@@ -283,11 +349,17 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
               </div>
             ) : (
               <div className="p-4 sm:p-6">
+                {marketVariation.isError && (
+                  <p role="alert" className="mb-4 text-sm text-destructive">
+                    No se pudo actualizar la variación diaria del mercado; se muestran las últimas cotizaciones disponibles.
+                  </p>
+                )}
                 <div className="space-y-3 sm:hidden">
           {table.getRowModel().rows.map(({ original: holding }) => {
             const asset = holding.assetData;
             const assetSymbol = holding.symbol.replace(/\.BA$/, '');
             const name = asset.profile?.companyName ?? holding.symbol;
+            const dailyMovement = dailyMovementsBySymbol.get(holding.symbol);
             return (
               <article key={holding.symbol} className="rounded-xl border bg-card p-3">
                 <div className="flex items-start justify-between gap-3">
@@ -336,6 +408,17 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
                     <dt className="text-xs text-muted-foreground">Rendimiento</dt>
                     <dd className={`break-words font-medium ${holding.plPercent >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                       {formatPercent(holding.plPercent)}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-muted-foreground">Variación diaria</dt>
+                    <dd className={`break-words font-medium ${(dailyMovement?.profitLoss ?? 0) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                      <span className="block">
+                        {dailyMovement?.profitLoss == null ? 'N/D' : formatCurrency(dailyMovement.profitLoss)}
+                      </span>
+                      <span className="block text-xs">
+                        {dailyMovement?.percent == null ? 'N/D' : formatPercent(dailyMovement.percent)}
+                      </span>
                     </dd>
                   </div>
                 </dl>
@@ -438,9 +521,19 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
                 </TableCell>
                 <TableCell className="font-semibold tabular-nums">{formatCurrency(totalMarketValue)}</TableCell>
                 <TableCell className="font-semibold tabular-nums">100%</TableCell>
-                <TableCell colSpan={2} className={`font-semibold tabular-nums ${totalPl >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                  <span className="block">{formatCurrency(totalPl)}</span>
-                  <span className="text-xs">{formatPercent(totalPlPercent)}</span>
+                <TableCell className={`font-semibold tabular-nums ${totalPl >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                  {formatCurrency(totalPl)}
+                </TableCell>
+                <TableCell className={`font-semibold tabular-nums ${totalPl >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                  {formatPercent(totalPlPercent)}
+                </TableCell>
+                <TableCell className={`font-semibold tabular-nums ${totalDailyMovement.profitLoss === null || totalDailyMovement.profitLoss >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                  <span className="block">
+                    {totalDailyMovement.profitLoss === null ? 'N/D' : formatCurrency(totalDailyMovement.profitLoss)}
+                  </span>
+                  <span className="block text-xs">
+                    {totalDailyMovement.percent === null ? 'N/D' : formatPercent(totalDailyMovement.percent)}
+                  </span>
                 </TableCell>
                 <TableCell colSpan={3} />
               </TableRow>

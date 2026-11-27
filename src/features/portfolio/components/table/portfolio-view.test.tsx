@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AssetData } from '../../../../types/dashboard';
@@ -67,6 +67,49 @@ describe('PortfolioView', () => {
     expect(await screen.findByText('Todavía no hay transacciones en este portafolio.')).toBeInTheDocument();
   });
 
+  it('shows daily variation in the positions table and aligns total G/P percentage in its own column', () => {
+    const assetData = {
+      profile: { symbol: 'GOOGL', companyName: 'Alphabet', image: '', industry: 'Technology' },
+      quote: { symbol: 'GOOGL', name: 'Alphabet', price: 180, change: 2, changePercentage: 1.12 },
+    } as AssetData;
+    const holding = {
+      symbol: 'GOOGL',
+      quantity: 1,
+      totalCost: 150,
+      avgPurchasePrice: 150,
+      assetData,
+      currentPrice: 180,
+      marketValue: 180,
+      pl: 30,
+      plPercent: 20,
+      holdingDays: 10,
+    } as HoldingWithMetrics;
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <PortfolioView
+            holdings={[holding]}
+            transactions={[]}
+            portfolioData={{ GOOGL: assetData }}
+            onDeleteAsset={vi.fn()}
+            onAddMore={vi.fn()}
+            onSell={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole('columnheader', { name: /Variación diaria/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Variación diaria' })).not.toBeInTheDocument();
+    const totalRow = screen.getByRole('row', { name: /Total · 1 posición/ });
+    const totalCells = within(totalRow).getAllByRole('cell');
+    expect(within(totalCells[3]).getByText('$30.00')).toBeInTheDocument();
+    expect(within(totalCells[4]).getByText('20.00%')).toBeInTheDocument();
+    expect(within(totalCells[5]).getByText('$2.00')).toBeInTheDocument();
+    expect(within(totalCells[5]).getByText('1.12%')).toBeInTheDocument();
+  });
+
   it('uses the portfolio quote for BMA.BA instead of requesting the local ticker from Yahoo', () => {
     mocks.fetchYahooMarketQuotes.mockClear();
     const assetData = {
@@ -102,7 +145,7 @@ describe('PortfolioView', () => {
       </QueryClientProvider>,
     );
 
-    expect(screen.getByText('+2.59%')).toBeInTheDocument();
+    expect(screen.getAllByText('2.59%')).not.toHaveLength(0);
     expect(mocks.fetchYahooMarketQuotes).not.toHaveBeenCalled();
   });
 });
