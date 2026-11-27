@@ -23,11 +23,13 @@ import { motion, AnimatePresence, type Variants } from "framer-motion";
 import { useState } from "react";
 import { Card, CardContent } from "../../../../components/ui/card";
 import type { MarketVariationItem } from "../../../market-movers/components/market-variation-section";
+import type { CedearDailyVariation } from "../../../../types/dashboard";
 
 interface DashboardTabsProps {
     assets: AssetData[];
     isLoading: boolean;
     dailyQuotes: MarketVariationItem[];
+    dailyCedearQuotes: CedearDailyVariation[];
 }
 
 const tabContentVariants: Variants = {
@@ -56,7 +58,7 @@ const tabContentVariants: Variants = {
     },
 };
 
-export function DashboardTabs({ assets, isLoading, dailyQuotes }: DashboardTabsProps) {
+export function DashboardTabs({ assets, isLoading, dailyQuotes, dailyCedearQuotes }: DashboardTabsProps) {
     const [activeTab, setActiveTab] = useState("prices");
 
     // Si está cargando y no hay activos previos, mostrar skeleton
@@ -90,7 +92,7 @@ export function DashboardTabs({ assets, isLoading, dailyQuotes }: DashboardTabsP
     const renderTabContent = () => {
         switch (activeTab) {
             case "prices":
-                return <PriceAnalysisTable assets={assets} dailyQuotes={dailyQuotes} />;
+                return <PriceAnalysisTable assets={assets} dailyQuotes={dailyQuotes} dailyCedearQuotes={dailyCedearQuotes} />;
             case "fundamentals":
                 return <FundamentalsTable assets={assets} />;
             case "correlation":

@@ -5,6 +5,7 @@ import { Holding, PortfolioContextType } from '../../../../types/portfolio';
 import { AssetData } from '../../../../types/dashboard';
 import { formatCurrency, formatPercent } from '../../../../lib/utils';
 import { calculatePortfolioMetrics, formatNumber, getColorClass } from '../../lib/portfolio.utils';
+import { usePortfolioCedearVariations } from '../../hooks/use-portfolio-cedear-variations';
 import { PerformanceMetrics } from '../../../../utils/performance-metrics';
 import {
   Calendar,
@@ -49,10 +50,11 @@ export function PortfolioStats({
   historyIsLoading = false,
 }: PortfolioStatsProps) {
   const { data: ccl } = useCclRate();
+  const { variations: cedearVariations } = usePortfolioCedearVariations(holdings);
   const metrics = useMemo(() => {
-    const portfolioMetrics = calculatePortfolioMetrics(holdings, portfolioData);
+    const portfolioMetrics = calculatePortfolioMetrics(holdings, portfolioData, cedearVariations);
     return { ...portfolioMetrics, avgHoldingDays: avgHoldingDays ?? 0 };
-  }, [holdings, portfolioData, avgHoldingDays]);
+  }, [holdings, portfolioData, avgHoldingDays, cedearVariations]);
   const dailyPlPercent = metrics.currentValue > metrics.dailyPL
     ? (metrics.dailyPL / (metrics.currentValue - metrics.dailyPL)) * 100
     : 0;

@@ -205,6 +205,8 @@ export function buildCedearUnderlyingAsset(
       arsPrice: quote.price,
       ccl,
       cedearRatio: ratio,
+      cedearSymbol: cedearTicker,
+      dailyChangePercent: changePercentage,
       fetchedAt: quote.lastUpdated ?? market.fetchedAt,
       source: quote.source,
       lastUpdated: quote.lastUpdated,

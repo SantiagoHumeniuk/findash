@@ -5,7 +5,8 @@ import {
   AllocationDatum,
   PlDatum,
   ChartConfigFixed,
-  PortfolioMetrics
+  PortfolioMetrics,
+  PortfolioCedearVariation,
 } from "../../../types/portfolio";
 import { AssetData } from "../../../types/dashboard";
 
@@ -26,11 +27,37 @@ export const formatNumber = (value: number | string): string =>
   typeof value === "number" && isFinite(value) ? value.toFixed(2) : "";
 
 /**
+ * Converts a CEDEAR's BYMA daily move into its USD portfolio value using the current CCL.
+ */
+export function calculateCedearDailyMovement(
+  quantity: number,
+  variation: PortfolioCedearVariation | undefined,
+): { profitLoss: number | null; percent: number | null; previousMarketValue: number | null } {
+  if (
+    !variation ||
+    !Number.isFinite(variation.currentPrice) ||
+    !Number.isFinite(variation.changePercent) ||
+    variation.changePercent <= -100 ||
+    !(variation.ccl > 0) ||
+    !(variation.ratio > 0)
+  ) return { profitLoss: null, percent: variation?.changePercent ?? null, previousMarketValue: null };
+
+  const previousPrice = variation.currentPrice / (1 + variation.changePercent / 100);
+  const usdPerCedear = variation.ratio / variation.ccl;
+  return {
+    profitLoss: quantity * usdPerCedear * (variation.currentPrice - previousPrice),
+    percent: variation.changePercent,
+    previousMarketValue: quantity * usdPerCedear * previousPrice,
+  };
+}
+
+/**
  * Calcula las métricas del portfolio
  */
 export function calculatePortfolioMetrics(
   holdings: Holding[],
-  portfolioData: Record<string, AssetData>
+  portfolioData: Record<string, AssetData>,
+  cedearVariations?: ReadonlyMap<string, PortfolioCedearVariation>,
 ): PortfolioMetrics {
   const initialStats: PortfolioMetrics = {
     totalInvested: 0,
@@ -68,8 +95,22 @@ export function calculatePortfolioMetrics(
     const plValue = marketValue - holding.totalCost;
     const plPercent = holding.totalCost > 0 ? (plValue / holding.totalCost) * 100 : 0;
 
-    // Cálculo de P&L Diario
-    if (isFinite(currentPrice) && isFinite(dayChangePercent)) {
+    if (assetData?.localMarket?.kind === "cedear") {
+      const localMarket = assetData.localMarket;
+      const variation = cedearVariations?.get(holding.symbol) ?? (
+        localMarket.cedearSymbol && localMarket.cedearRatio && localMarket.dailyChangePercent !== undefined
+          ? {
+            cedearSymbol: localMarket.cedearSymbol,
+            currentPrice: localMarket.arsPrice,
+            changePercent: localMarket.dailyChangePercent,
+            ccl: localMarket.ccl,
+            ratio: localMarket.cedearRatio,
+          }
+          : undefined
+      );
+      const dailyMovement = calculateCedearDailyMovement(holding.quantity, variation);
+      if (dailyMovement.profitLoss !== null) dailyPL += dailyMovement.profitLoss;
+    } else if (isFinite(currentPrice) && isFinite(dayChangePercent)) {
       // Precio ayer = Precio Hoy / (1 + (Cambio% / 100))
       const previousDayPrice = currentPrice / (1 + (dayChangePercent / 100));
       dailyPL += holding.quantity * (currentPrice - previousDayPrice);

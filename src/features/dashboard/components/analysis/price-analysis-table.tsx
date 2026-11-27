@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { getMarketMovement } from "../../../../lib/us-market-session";
 import { useUsMarketSession } from "../../../../hooks/use-us-market-session";
 import type { MarketVariationItem } from "../../../market-movers/components/market-variation-section";
+import type { CedearDailyVariation } from "../../../../types/dashboard";
 
 // --- Tipos Auxiliares ---
 interface PreparedAssetRow {
@@ -32,6 +33,9 @@ interface PreparedAssetRow {
     currentPrice: number | null;
     dayChange: number | null;
     dayPeriod: string;
+    cedearSymbol: string | null;
+    cedearPrice: number | null;
+    cedearChange: number | null;
     monthChange: number | null;
     yearChange: number | null;
     stdDev: number | null;
@@ -43,6 +47,7 @@ interface PreparedAssetRow {
 interface PriceAnalysisTableProps {
     assets: AssetData[];
     dailyQuotes?: MarketVariationItem[];
+    dailyCedearQuotes?: CedearDailyVariation[];
 }
 
 type SortKey = 'symbol' | 'currentPrice' | 'dayChange' | 'monthChange' | 'yearChange' | 'stdDev' | 'sharpeRatio' | 'targetConsensus';
@@ -78,7 +83,7 @@ const getReturnColor = (value: number | null) =>
             : 'text-rose-600 dark:text-rose-400';
 
 // --- Componente Principal ---
-export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ assets, dailyQuotes = [] }: PriceAnalysisTableProps) {
+export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ assets, dailyQuotes = [], dailyCedearQuotes = [] }: PriceAnalysisTableProps) {
     const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: "symbol", dir: "asc" });
     const { theme } = useTheme();
     const marketSession = useUsMarketSession();
@@ -91,6 +96,10 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
         () => new Map(dailyQuotes.map((quote) => [quote.symbol, quote])),
         [dailyQuotes],
     );
+    const dailyCedearQuotesByUnderlying = useMemo(
+        () => new Map(dailyCedearQuotes.map((quote) => [quote.underlyingSymbol, quote])),
+        [dailyCedearQuotes],
+    );
 
     // Preparación de datos y cálculos al vuelo
     const preparedAssets = useMemo((): PreparedAssetRow[] => {
@@ -98,6 +107,7 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
             const history = asset.historicalReturns || [];
             const marketQuote = dailyQuotesBySymbol.get(asset.profile.symbol);
             const movement = marketQuote ? getMarketMovement(marketQuote, marketSession.phase) : null;
+            const cedearQuote = dailyCedearQuotesByUnderlying.get(asset.profile.symbol);
             const latestPrice = movement?.price ?? asset.quote?.price ?? null;
 
             // 1. Calcular Retornos Diarios (Index 0 = Antiguo -> Index N = Nuevo)
@@ -121,6 +131,9 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                 dayPeriod: movement?.isExtended
                     ? marketSession.phase === 'pre-market' ? 'Pre-market' : 'Post-market'
                     : 'Última rueda',
+                cedearSymbol: cedearQuote?.cedearSymbol ?? null,
+                cedearPrice: cedearQuote?.price ?? null,
+                cedearChange: cedearQuote?.changePercent ?? null,
                 monthChange: asset.dataSource === 'Yahoo Finance'
                     ? mapYahooPeriodChange(history, 1) ?? asset.stockPriceChange["1M"] ?? null
                     : asset.stockPriceChange["1M"] ?? null,
@@ -133,7 +146,7 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                 original: asset
             };
         });
-    }, [assets, dailyQuotesBySymbol, marketSession.phase]);
+    }, [assets, dailyQuotesBySymbol, dailyCedearQuotesByUnderlying, marketSession.phase]);
 
     // Lógica de Ordenamiento
     const sortedAssets = useMemo(() => {
@@ -158,11 +171,12 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
 
     const handlePdfExport = () => {
         const title = "Análisis de Precios y Volatilidad";
-        const head = [['Activo', 'Precio', 'Var. Diaria', 'Var. Mensual', 'Var. Anual', 'Volatilidad', 'Ratio Sharpe', 'Precio Objetivo']];
+        const head = [['Activo', 'Precio', 'Var. USA', 'Var. CEDEAR', 'Var. Mensual', 'Var. Anual', 'Volatilidad', 'Ratio Sharpe', 'Precio Objetivo']];
         const body = sortedAssets.map(asset => [
             asset.symbol,
             formatCurrency(asset.currentPrice),
             typeof asset.dayChange === 'number' ? `${asset.dayChange.toFixed(2)}%` : '',
+            typeof asset.cedearChange === 'number' ? `${asset.cedearChange.toFixed(2)}%` : '',
             typeof asset.monthChange === 'number' ? `${asset.monthChange.toFixed(2)}%` : '',
             typeof asset.yearChange === 'number' ? `${asset.yearChange.toFixed(2)}%` : '',
             typeof asset.stdDev === 'number' ? `${asset.stdDev.toFixed(2)}%` : '',
@@ -175,6 +189,7 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
             symbol: p.symbol,
             currentPrice: p.currentPrice,
             dayChange: p.dayChange,
+            cedearChange: p.cedearChange,
             monthChange: p.monthChange,
             yearChange: p.yearChange,
             stdDev: p.stdDev,
@@ -262,7 +277,13 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
                         {sortedAssets.map(asset => {
                             const metrics = [
-                                { label: 'Variación diaria', value: formatPercent(asset.dayChange), className: getReturnColor(asset.dayChange), caption: asset.dayPeriod },
+                                { label: 'Variación USA', value: formatPercent(asset.dayChange), className: getReturnColor(asset.dayChange), caption: asset.dayPeriod },
+                                ...(asset.cedearSymbol ? [{
+                                    label: 'Variación CEDEAR',
+                                    value: formatPercent(asset.cedearChange),
+                                    className: getReturnColor(asset.cedearChange),
+                                    caption: `${asset.cedearSymbol} · BYMA`,
+                                }] : []),
                                 { label: 'Cambio mensual', value: formatPercent(asset.monthChange), className: getReturnColor(asset.monthChange) },
                                 { label: 'Cambio anual', value: formatPercent(asset.yearChange), className: getReturnColor(asset.yearChange) },
                                 { label: 'Volatilidad', value: formatMagnitudePercent(asset.stdDev), className: 'text-foreground' },

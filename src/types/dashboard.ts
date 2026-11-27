@@ -55,10 +55,19 @@ export interface AssetData {
         ask?: number | null;
         bookUpdatedAt?: string;
         cedearRatio?: number;
+        cedearSymbol?: string;
+        dailyChangePercent?: number;
         impliedCcl?: number;
     };
     /** No price today: the portfolio shows the position at cost. */
     priceUnavailable?: boolean;
+}
+
+export interface CedearDailyVariation {
+    underlyingSymbol: string;
+    cedearSymbol: string;
+    price: number | null;
+    changePercent: number | null;
 }
 
 export interface AssetYahooInsights {

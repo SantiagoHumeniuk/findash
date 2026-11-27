@@ -8,6 +8,7 @@ import { PortfolioView } from './portfolio-view';
 
 const mocks = vi.hoisted(() => ({
   fetchYahooMarketQuotes: vi.fn().mockResolvedValue({ fetchedAt: '', quotes: [] }),
+  fetchIolMarketData: vi.fn().mockResolvedValue([] as unknown[]),
 }));
 
 vi.mock('../../../../components/ui/asset-logo', () => ({ AssetLogo: () => null }));
@@ -15,6 +16,12 @@ vi.mock('../../lib/advisory-engine', () => ({ generateAdvisory: () => ({}) }));
 vi.mock('../modals/recommendation-modal', () => ({ RecommendationModal: () => null }));
 vi.mock('../../../../services/api/yahoo-finance-api', () => ({
   fetchYahooMarketQuotes: mocks.fetchYahooMarketQuotes,
+}));
+vi.mock('../../../../services/api/iol-market-data-api', () => ({
+  fetchIolMarketData: mocks.fetchIolMarketData,
+}));
+vi.mock('../../../../hooks/use-ccl-rate', () => ({
+  useCclRate: () => ({ data: { rate: 2_000 } }),
 }));
 
 describe('PortfolioView', () => {
@@ -108,6 +115,72 @@ describe('PortfolioView', () => {
     expect(within(totalCells[4]).getByText('20.00%')).toBeInTheDocument();
     expect(within(totalCells[5]).getByText('$2.00')).toBeInTheDocument();
     expect(within(totalCells[5]).getByText('1.12%')).toBeInTheDocument();
+  });
+
+  it('uses the IOL CEDEAR variation instead of the US underlying variation for portfolio positions', async () => {
+    const updatedAt = new Date().toISOString();
+    mocks.fetchIolMarketData.mockReset().mockResolvedValue([{
+      request: { symbol: 'NVDA', market: 'BCBA', term: 'T0' },
+      quote: {
+        currency: 'ARS',
+        currentPrice: 2_000,
+        closePrice: 1_900,
+        changePercent: 5,
+        lastUpdated: updatedAt,
+      },
+      topOfBook: {
+        bid: { price: 1_990, size: 10 },
+        ask: { price: 2_010, size: 10 },
+        lastUpdated: updatedAt,
+      },
+    }]);
+    const assetData = {
+      profile: { symbol: 'NVDA', companyName: 'NVIDIA', image: '', industry: 'Technology' },
+      quote: { symbol: 'NVDA', name: 'NVIDIA', price: 10, change: 0.1, changePercentage: 1 },
+      localMarket: {
+        kind: 'cedear',
+        arsPrice: 2_000,
+        ccl: 2_000,
+        cedearRatio: 10,
+        cedearSymbol: 'NVDA',
+        dailyChangePercent: 4,
+        fetchedAt: updatedAt,
+        source: 'IOL',
+      },
+    } as AssetData;
+    const holding = {
+      symbol: 'NVDA',
+      quantity: 0.1,
+      totalCost: 0.8,
+      avgPurchasePrice: 8,
+      assetData,
+      currentPrice: 10,
+      marketValue: 1,
+      pl: 0.2,
+      plPercent: 25,
+      holdingDays: 10,
+    } as HoldingWithMetrics;
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <PortfolioView
+            holdings={[holding]}
+            transactions={[]}
+            portfolioData={{ NVDA: assetData }}
+            onDeleteAsset={vi.fn()}
+            onAddMore={vi.fn()}
+            onSell={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findAllByText('5.00%')).not.toHaveLength(0);
+    expect(screen.queryByText('1.00%')).not.toBeInTheDocument();
+    expect(mocks.fetchIolMarketData).toHaveBeenCalledWith([
+      { symbol: 'NVDA', market: 'BCBA', term: 'T0' },
+    ]);
   });
 
   it('uses the portfolio quote for BMA.BA instead of requesting the local ticker from Yahoo', () => {

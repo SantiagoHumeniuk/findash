@@ -38,6 +38,14 @@ export interface Holding {
     assetData: AssetData;
 }
 
+export interface PortfolioCedearVariation {
+    cedearSymbol: string;
+    currentPrice: number;
+    changePercent: number;
+    ccl: number;
+    ratio: number;
+}
+
 /**
  * Extiende `Holding` con métricas calculadas para la UI.
  */

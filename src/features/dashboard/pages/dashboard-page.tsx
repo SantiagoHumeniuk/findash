@@ -3,6 +3,7 @@
 import { useEffect, useRef, useMemo, useCallback, useState } from "react";
 import { useDashboard } from "../../../hooks/use-dashboard";
 import { usePortfolio } from "../../../hooks/use-portfolio";
+import { useCedearRatios } from "../../../hooks/use-cedear-ratios";
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from "../../../hooks/use-auth";
 import { useConfig } from "../../../hooks/use-config";
@@ -26,6 +27,9 @@ import { PortfolioSelector } from "../../portfolio/components/portfolio-selector
 import { DashboardGuide } from "../components/onboarding/dashboard-guide";
 import { UsMarketStatus } from "../../../components/ui/us-market-status";
 import { useUsMarketSession } from "../../../hooks/use-us-market-session";
+import { fetchIolMarketData } from "../../../services/api/iol-market-data-api";
+import { getCedearTickersForUnderlying } from "../../../data/cedear-ratio-lookup";
+import type { CedearDailyVariation } from "../../../types/dashboard";
 
 const containerVariants = {
     hidden: { opacity: 0 },
@@ -46,6 +50,7 @@ const itemVariants = {
 function DashboardPageContent() {
     const { addTicker, removeTicker, selectedTickers, tickersRestored, hasSavedSelection } = useDashboard();
     const { holdings, loading: portfolioLoading, currentPortfolio } = usePortfolio();
+    const { ratios: cedearRatios } = useCedearRatios();
     const { user, profile } = useAuth();
     const marketSession = useUsMarketSession();
     const config = useConfig();
@@ -145,6 +150,50 @@ function DashboardPageContent() {
         staleTime: 60_000,
         refetchInterval: 2 * 60_000,
     });
+
+    const cedearTickersByUnderlying = useMemo(
+        () => new Map(selectedTickers.map((symbol) => [
+            symbol,
+            getCedearTickersForUnderlying(symbol, cedearRatios),
+        ])),
+        [selectedTickers, cedearRatios],
+    );
+    const cedearRequests = useMemo(
+        () => [...new Set([...cedearTickersByUnderlying.values()].flat())]
+            .map((symbol) => ({ symbol, market: 'BCBA' as const, term: 'T0' as const })),
+        [cedearTickersByUnderlying],
+    );
+    const cedearVariation = useQuery({
+        queryKey: ['dashboard-cedear-variation', cedearRequests],
+        queryFn: () => fetchIolMarketData(cedearRequests),
+        enabled: cedearRequests.length > 0,
+        staleTime: 60_000,
+        refetchInterval: 2 * 60_000,
+    });
+    const cedearQuotesBySymbol = useMemo(
+        () => new Map((cedearVariation.data ?? []).flatMap((result) =>
+            'error' in result || result.quote.currency !== 'ARS'
+                ? []
+                : [[result.request.symbol, result] as const],
+        )),
+        [cedearVariation.data],
+    );
+    const dailyCedearQuotes = useMemo<CedearDailyVariation[]>(
+        () => selectedTickers.flatMap((underlyingSymbol) => {
+            const candidates = cedearTickersByUnderlying.get(underlyingSymbol) ?? [];
+            if (candidates.length === 0) return [];
+            const quote = candidates
+                .map((symbol) => cedearQuotesBySymbol.get(symbol))
+                .find((candidate) => candidate !== undefined);
+            return [{
+                underlyingSymbol,
+                cedearSymbol: quote?.request.symbol ?? candidates[0],
+                price: quote?.quote.currentPrice ?? null,
+                changePercent: quote?.quote.changePercent ?? null,
+            }];
+        }),
+        [selectedTickers, cedearTickersByUnderlying, cedearQuotesBySymbol],
+    );
 
     const assets = useMemo(() =>
         assetQueries
@@ -329,6 +378,7 @@ function DashboardPageContent() {
                         assets={assets}
                         isLoading={isLoading}
                         dailyQuotes={marketVariation.data ?? []}
+                        dailyCedearQuotes={dailyCedearQuotes}
                     />
                 </motion.div>
             )}

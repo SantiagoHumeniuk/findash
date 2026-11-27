@@ -46,9 +46,39 @@ describe('PriceAnalysisTable', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Variación diaria')).toBeInTheDocument();
+    expect(screen.getByText('Variación USA')).toBeInTheDocument();
     expect(screen.getByText('Pre-market')).toBeInTheDocument();
     expect(screen.getByText('+6.00%')).toBeInTheDocument();
     expect(screen.getByText('$105.00')).toBeInTheDocument();
+  });
+
+  it('shows the local CEDEAR variation alongside the US underlying variation', () => {
+    const asset = {
+      profile: { symbol: 'AAPL', companyName: 'Apple', image: '', currency: 'USD' },
+      quote: { symbol: 'AAPL', name: 'Apple', price: 100, change: 1, changePercentage: 1 },
+      historicalReturns: [],
+      stockPriceChange: {},
+      priceTargetConsensus: {},
+    } as unknown as AssetData;
+
+    render(
+      <MemoryRouter>
+        <PriceAnalysisTable
+          assets={[asset]}
+          dailyQuotes={[]}
+          dailyCedearQuotes={[{
+            underlyingSymbol: 'AAPL',
+            cedearSymbol: 'AAPLD',
+            price: 18_000,
+            changePercent: 2.8,
+          }]}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Variación USA')).toBeInTheDocument();
+    expect(screen.getByText('Variación CEDEAR')).toBeInTheDocument();
+    expect(screen.getByText('+2.80%')).toBeInTheDocument();
+    expect(screen.getByText('AAPLD · BYMA')).toBeInTheDocument();
   });
 });

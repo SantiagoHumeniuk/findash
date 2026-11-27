@@ -8,6 +8,14 @@ vi.mock('../../../../hooks/use-ccl-rate', () => ({
   useCclRate: () => ({ data: undefined }),
 }));
 
+vi.mock('../../hooks/use-portfolio-cedear-variations', () => ({
+  usePortfolioCedearVariations: () => ({
+    variations: new Map(),
+    isError: false,
+    hasQuoteErrors: false,
+  }),
+}));
+
 function createAssetData(symbol: string, price: number): AssetData {
   return {
     profile: { symbol, companyName: symbol, image: '', industry: '', beta: 1 },
