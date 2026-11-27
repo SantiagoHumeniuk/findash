@@ -91,25 +91,16 @@ export function calculateHoldings(
 export function calculateTotalPerformance(
   transactions: Transaction[],
   holdings: Holding[],
-  currentCcl?: number,
   cedearVariations?: ReadonlyMap<string, PortfolioCedearVariation>,
 ) {
   let cash = 0;
   let contributedCapital = 0;
-  const inferredCcl = holdings.find((holding) =>
-    holding.assetData?.localMarket?.kind === 'cedear' &&
-    typeof holding.assetData.localMarket.ccl === 'number' &&
-    holding.assetData.localMarket.ccl > 0
-  )?.assetData.localMarket?.ccl;
-  const ccl = currentCcl && currentCcl > 0 ? currentCcl : inferredCcl;
   const sortedTransactions = [...transactions].sort((a, b) =>
     new Date(a.purchase_date).getTime() - new Date(b.purchase_date).getTime() || a.id - b.id
   );
 
   for (const tx of sortedTransactions) {
-    const tradeValue = typeof tx.local_purchase_price_ars === 'number' && ccl
-      ? Number(tx.quantity) * tx.local_purchase_price_ars / ccl
-      : Number(tx.quantity) * Number(tx.purchase_price);
+    const tradeValue = Number(tx.quantity) * Number(tx.purchase_price);
     if (tx.transaction_type === 'buy') {
       const externalFunding = Math.max(0, tradeValue - cash);
       contributedCapital += externalFunding;
@@ -121,23 +112,14 @@ export function calculateTotalPerformance(
 
   const currentValue = holdings.reduce((sum, h) => {
     const variation = cedearVariations?.get(h.symbol);
-    const localMarket = h.assetData?.localMarket;
     if (
-      h.localMarketCostBasis !== null &&
-      h.localMarketCostBasis !== undefined &&
       variation &&
-      variation.ccl > 0
+      variation.ratio > 0 &&
+      Number.isFinite(variation.ratio) &&
+      Number.isFinite(variation.usdPrice) &&
+      variation.usdPrice > 0
     ) {
-      return sum + h.quantity * variation.currentPrice * variation.ratio / variation.ccl;
-    }
-    if (
-      h.localMarketCostBasis !== null &&
-      h.localMarketCostBasis !== undefined &&
-      localMarket?.kind === 'cedear' &&
-      localMarket.cedearRatio &&
-      ccl
-    ) {
-      return sum + h.quantity * localMarket.arsPrice * localMarket.cedearRatio / ccl;
+      return sum + h.quantity * variation.usdPrice * variation.ratio;
     }
     const currentPrice = h.assetData?.quote?.price ?? 0;
     return sum + (h.quantity * currentPrice);

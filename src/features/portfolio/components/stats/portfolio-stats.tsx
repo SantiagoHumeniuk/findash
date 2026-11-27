@@ -60,9 +60,9 @@ export function PortfolioStats({
   }, [holdings, portfolioData, avgHoldingDays, cedearVariations]);
   const displayTotalPerformance = useMemo(
     () => transactions
-      ? calculateTotalPerformance(transactions, holdings, ccl?.rate, cedearVariations)
+      ? calculateTotalPerformance(transactions, holdings, cedearVariations)
       : totalPerformance,
-    [transactions, holdings, ccl?.rate, cedearVariations, totalPerformance],
+    [transactions, holdings, cedearVariations, totalPerformance],
   );
   const dailyPlPercent = metrics.currentValue > metrics.dailyPL
     ? (metrics.dailyPL / (metrics.currentValue - metrics.dailyPL)) * 100
@@ -106,14 +106,6 @@ export function PortfolioStats({
 
     return valuedPositions > 0 ? (positivePositions / valuedPositions) * 100 : null;
   }, [holdings, portfolioData, cedearVariations]);
-  const hasCedearWithoutLocalCostBasis = holdings.some((holding) =>
-    holding.assetData.localMarket?.kind === 'cedear' &&
-    holding.localMarketCostBasis == null,
-  ) || Boolean(transactions?.some((transaction) =>
-    portfolioData[transaction.symbol]?.localMarket?.kind === 'cedear' &&
-    transaction.local_purchase_price_ars == null,
-  ));
-
   return (
     <section aria-label="Resumen del portafolio" className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-3">
@@ -187,12 +179,6 @@ export function PortfolioStats({
           </CardContent>
         </Card>
       </div>
-
-      {hasCedearWithoutLocalCostBasis && (
-        <p role="status" className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground">
-          Algunas posiciones CEDEAR no tienen guardado su costo de compra local. Para corregir su rendimiento total, reimportá la cartera desde el broker y reemplazá las posiciones actuales.
-        </p>
-      )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Card>

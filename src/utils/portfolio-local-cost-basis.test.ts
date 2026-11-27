@@ -25,10 +25,9 @@ describe('CEDEAR local cost basis', () => {
     },
   } as AssetData;
   const variation: PortfolioCedearVariation = {
-    cedearSymbol: 'NVDA',
-    currentPrice: 6_000,
-    changePercent: 0,
-    ccl: 3_000,
+    cedearSymbol: 'NVDAD',
+    usdPrice: 7,
+    usdChangePercent: 0,
     ratio: 10,
   };
 
@@ -38,24 +37,39 @@ describe('CEDEAR local cost basis', () => {
     expect(holding.localMarketCostBasis).toBe(50_000);
   });
 
-  it('calculates total return from local CEDEAR prices at the current CCL', () => {
+  it('calculates total return from the USD CEDEAR line rather than the underlying quote', () => {
     const holding: Holding = {
       symbol: 'NVDA',
       quantity: 1,
       totalCost: 50,
       avgPurchasePrice: 50,
-      localMarketCostBasis: 50_000,
+      localMarketCostBasis: null,
       assetData,
     };
 
     const result = calculateTotalPerformance(
       [transaction],
       [holding],
-      3_000,
       new Map([['NVDA', variation]]),
     );
 
-    expect(result.pl).toBeCloseTo(20 - 50_000 / 3_000);
-    expect(result.percent).toBeCloseTo(20);
+    expect(result.pl).toBeCloseTo(20);
+    expect(result.percent).toBeCloseTo(40);
+  });
+
+  it('falls back to the underlying USD quote when no USD CEDEAR quote is available', () => {
+    const holding: Holding = {
+      symbol: 'NVDA',
+      quantity: 1,
+      totalCost: 50,
+      avgPurchasePrice: 50,
+      localMarketCostBasis: null,
+      assetData,
+    };
+
+    const result = calculateTotalPerformance([transaction], [holding]);
+
+    expect(result.pl).toBeCloseTo(49);
+    expect(result.percent).toBeCloseTo(98);
   });
 });

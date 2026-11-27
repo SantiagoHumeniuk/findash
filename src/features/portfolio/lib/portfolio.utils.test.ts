@@ -18,10 +18,9 @@ describe('calculatePortfolioMetrics', () => {
       assetData,
     };
     const variation: PortfolioCedearVariation = {
-      cedearSymbol: 'NVDA',
-      currentPrice: 2_000,
-      changePercent: 5,
-      ccl: 2_000,
+      cedearSymbol: 'NVDAD',
+      usdPrice: 1,
+      usdChangePercent: 5,
       ratio: 10,
     };
 
@@ -31,13 +30,13 @@ describe('calculatePortfolioMetrics', () => {
       new Map([['NVDA', variation]]),
     );
 
-    expect(metrics.dailyPL).toBeCloseTo(0.1 * 10 / 2_000 * (2_000 - 2_000 / 1.05));
+    expect(metrics.dailyPL).toBeCloseTo(0.1 * 10 * (1 - 1 / 1.05));
     expect(metrics.currentValue).toBeCloseTo(1);
     expect(metrics.currentPL).toBeCloseTo(0.2);
     expect(metrics.currentPLPercent).toBeCloseTo(25);
   });
 
-  it('keeps USD holdings on the underlying quote when no local CEDEAR cost basis exists', () => {
+  it('uses the USD CEDEAR quote even when the holding has no local cost-basis metadata', () => {
     const assetData = {
       quote: { price: 10, changePercentage: 1 },
       localMarket: { kind: 'cedear' },
@@ -52,9 +51,8 @@ describe('calculatePortfolioMetrics', () => {
     };
     const variation: PortfolioCedearVariation = {
       cedearSymbol: 'NVDAD',
-      currentPrice: 22_000,
-      changePercent: 5,
-      ccl: 2_000,
+      usdPrice: 22,
+      usdChangePercent: 5,
       ratio: 10,
     };
 
@@ -65,8 +63,29 @@ describe('calculatePortfolioMetrics', () => {
       new Map([['NVDA', variation]]),
     );
 
+    expect(valuation.currentPrice).toBe(220);
+    expect(valuation.marketValue).toBeCloseTo(22);
+    expect(metrics.dailyPL).toBeCloseTo(0.1 * 10 * (22 - 22 / 1.05));
+  });
+
+  it('falls back to the underlying stock quote when the USD CEDEAR quote is unavailable', () => {
+    const assetData = {
+      quote: { price: 10, changePercentage: 1 },
+      localMarket: { kind: 'cedear' },
+    } as AssetData;
+    const holding: Holding = {
+      symbol: 'NVDA',
+      quantity: 0.1,
+      totalCost: 0.8,
+      avgPurchasePrice: 8,
+      localMarketCostBasis: null,
+      assetData,
+    };
+
+    const valuation = calculateHoldingValuation(holding);
+    const metrics = calculatePortfolioMetrics([holding], { NVDA: assetData });
+
     expect(valuation.currentPrice).toBe(10);
-    expect(valuation.marketValue).toBeCloseTo(1);
     expect(metrics.dailyPL).toBeCloseTo(0.1 * (10 - 10 / 1.01));
   });
 });

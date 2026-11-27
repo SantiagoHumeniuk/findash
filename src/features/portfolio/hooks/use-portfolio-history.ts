@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { AssetHistorical } from '../../../types/dashboard';
-import type { Holding } from '../../../types/portfolio';
+import type { Holding, PortfolioCedearVariation } from '../../../types/portfolio';
 import { fetchYahooHistory } from '../../../services/api/yahoo-finance-api';
 import { mapYahooHistory } from '../../../services/api/yahoo-finance-mappers';
 import { calculatePerformanceMetrics, type PerformanceMetrics } from '../../../utils/performance-metrics';
+import { toDollarCedearTicker } from '../../../data/cedear-ratio-lookup';
 
 interface FetchedLocalHistory {
     history: AssetHistorical[];
@@ -14,10 +15,35 @@ interface FetchedLocalHistory {
 
 export type LocalHistoryBySymbol = Record<string, FetchedLocalHistory>;
 
+interface HistoryRequest {
+    holdingSymbol: string;
+    ticker: string;
+    kind: 'stock' | 'cedear';
+}
+
 interface PortfolioHistoryResult {
     portfolioHistory: AssetHistorical[];
     historyCoveragePercent: number;
     historyUnavailableSymbols: string[];
+}
+
+function getCurrentHoldingValue(
+    holding: Holding,
+    cedearVariations?: ReadonlyMap<string, PortfolioCedearVariation>,
+): number {
+    const variation = cedearVariations?.get(holding.symbol);
+    if (
+        holding.assetData?.localMarket?.kind === 'cedear' &&
+        variation &&
+        Number.isFinite(variation.ratio) &&
+        variation.ratio > 0 &&
+        Number.isFinite(variation.usdPrice) &&
+        variation.usdPrice > 0
+    ) {
+        return holding.quantity * variation.usdPrice * variation.ratio;
+    }
+
+    return holding.quantity * (holding.assetData?.quote?.price ?? 0);
 }
 
 /**
@@ -27,28 +53,42 @@ interface PortfolioHistoryResult {
 export function buildPortfolioHistory(
     holdings: Holding[],
     fetchedLocalHistory: LocalHistoryBySymbol = {},
+    cedearVariations?: ReadonlyMap<string, PortfolioCedearVariation>,
 ): PortfolioHistoryResult {
     const totalCurrentValue = holdings.reduce((total, holding) => {
-        const price = holding.assetData?.quote?.price ?? 0;
-        return total + holding.quantity * (Number.isFinite(price) ? price : 0);
+        const value = getCurrentHoldingValue(holding, cedearVariations);
+        return total + (Number.isFinite(value) ? value : 0);
     }, 0);
 
     const histories = holdings.flatMap((holding) => {
         const savedHistory = holding.assetData?.historicalReturns ?? [];
         const localMarket = holding.assetData?.localMarket;
-        const fetched = localMarket?.kind === 'stock' && savedHistory.length < 2
-            ? fetchedLocalHistory[holding.symbol]
-            : undefined;
-        const sourceHistory = savedHistory.length >= 2 ? savedHistory : fetched?.history ?? [];
-        const shouldConvertFromArs = fetched !== undefined && fetched.currency?.toUpperCase() !== 'USD';
+        const fetched = fetchedLocalHistory[holding.symbol];
+        const hasCedearUsdHistory = localMarket?.kind === 'cedear' &&
+            typeof localMarket.cedearRatio === 'number' &&
+            Number.isFinite(localMarket.cedearRatio) &&
+            localMarket.cedearRatio > 0 &&
+            fetched?.currency?.toUpperCase() === 'USD' &&
+            (fetched.history?.length ?? 0) >= 2;
+        const sourceHistory = hasCedearUsdHistory
+            ? fetched.history
+            : savedHistory.length >= 2
+                ? savedHistory
+                : localMarket?.kind === 'stock'
+                    ? fetched?.history ?? []
+                    : [];
+        const shouldConvertFromArs = localMarket?.kind === 'stock' &&
+            fetched !== undefined &&
+            fetched.currency?.toUpperCase() !== 'USD';
         const ccl = localMarket?.ccl ?? 0;
+        const cedearRatio = hasCedearUsdHistory ? localMarket?.cedearRatio ?? 1 : 1;
 
         if (shouldConvertFromArs && !(ccl > 0)) return [];
 
         const pointsByDate = new Map<string, AssetHistorical>();
         for (const point of sourceHistory) {
             const date = point.date.slice(0, 10);
-            const close = shouldConvertFromArs ? point.close / ccl : point.close;
+            const close = (shouldConvertFromArs ? point.close / ccl : point.close) * cedearRatio;
             if (!date || !Number.isFinite(Date.parse(date)) || !Number.isFinite(close) || close <= 0) continue;
             pointsByDate.set(date, { ...point, date, close });
         }
@@ -63,8 +103,8 @@ export function buildPortfolioHistory(
         .filter((holding) => !includedSymbols.has(holding.symbol))
         .map(({ symbol }) => symbol);
     const coveredCurrentValue = histories.reduce((total, { holding }) => {
-        const price = holding.assetData?.quote?.price ?? 0;
-        return total + holding.quantity * (Number.isFinite(price) ? price : 0);
+        const value = getCurrentHoldingValue(holding, cedearVariations);
+        return total + (Number.isFinite(value) ? value : 0);
     }, 0);
     const historyCoveragePercent = totalCurrentValue > 0
         ? Math.min(100, (coveredCurrentValue / totalCurrentValue) * 100)
@@ -118,33 +158,61 @@ export function buildPortfolioHistory(
     return { portfolioHistory, historyCoveragePercent, historyUnavailableSymbols };
 }
 
-/** Builds a historical series for the current holdings, including local shares when Yahoo history is available. */
-export function usePortfolioHistory(holdings: Holding[]) {
-    const localStockSymbols = useMemo(
-        () => [...new Set(
-            holdings
-                .filter((holding) =>
-                    holding.assetData?.localMarket?.kind === 'stock' &&
-                    (holding.assetData?.historicalReturns?.length ?? 0) < 2,
-                )
-                .map(({ symbol }) => symbol),
-        )].sort(),
-        [holdings],
-    );
+/** Builds a historical series for the current holdings using USD CEDEAR history when available. */
+export function usePortfolioHistory(
+    holdings: Holding[],
+    cedearVariations?: ReadonlyMap<string, PortfolioCedearVariation>,
+) {
+    const historyRequests = useMemo<HistoryRequest[]>(() => {
+        const requests: HistoryRequest[] = [];
+        for (const holding of holdings) {
+            const localMarket = holding.assetData?.localMarket;
+            if (
+                localMarket?.kind === 'cedear' &&
+                localMarket.cedearSymbol &&
+                typeof localMarket.cedearRatio === 'number' &&
+                Number.isFinite(localMarket.cedearRatio) &&
+                localMarket.cedearRatio > 0
+            ) {
+                requests.push({
+                    holdingSymbol: holding.symbol,
+                    ticker: `${toDollarCedearTicker(localMarket.cedearSymbol)}.BA`,
+                    kind: 'cedear',
+                });
+                continue;
+            }
+            if (
+                localMarket?.kind === 'stock' &&
+                (holding.assetData?.historicalReturns?.length ?? 0) < 2
+            ) {
+                requests.push({ holdingSymbol: holding.symbol, ticker: holding.symbol, kind: 'stock' });
+            }
+        }
+        return requests.sort((left, right) => left.holdingSymbol.localeCompare(right.holdingSymbol));
+    }, [holdings]);
     const localHistoryQuery = useQuery({
-        queryKey: ['portfolio-local-history', localStockSymbols] as const,
-        enabled: localStockSymbols.length > 0,
+        queryKey: ['portfolio-local-history', historyRequests] as const,
+        enabled: historyRequests.length > 0,
         staleTime: 60 * 60 * 1000,
-        queryFn: async ({ queryKey: [, symbols] }): Promise<LocalHistoryBySymbol> => {
-            const results = await Promise.all(symbols.map(async (symbol) => {
+        queryFn: async (): Promise<LocalHistoryBySymbol> => {
+            const results = await Promise.all(historyRequests.map(async (request) => {
                 try {
-                    const response = await fetchYahooHistory(symbol, '5y', '1wk');
-                    return [symbol, {
-                        history: mapYahooHistory(symbol, response.history),
+                    const response = await fetchYahooHistory(request.ticker, '5y', '1wk');
+                    if (request.kind === 'cedear' && response.currency?.toUpperCase() !== 'USD') {
+                        console.warn(`Se omitió el historial CEDEAR ${request.ticker}: Yahoo no lo devolvió en USD.`);
+                        return [request.holdingSymbol, {
+                            history: [],
+                            currency: response.currency,
+                            error: 'El historial CEDEAR no está cotizado en USD.',
+                        }] as const;
+                    }
+                    return [request.holdingSymbol, {
+                        history: mapYahooHistory(request.holdingSymbol, response.history),
                         currency: response.currency,
                     }] as const;
                 } catch (error) {
-                    return [symbol, {
+                    console.warn(`No se pudo consultar el historial de ${request.ticker}:`, error);
+                    return [request.holdingSymbol, {
                         history: [],
                         currency: null,
                         error: error instanceof Error ? error.message : 'Error desconocido',
@@ -156,8 +224,8 @@ export function usePortfolioHistory(holdings: Holding[]) {
     });
 
     const historyResult = useMemo(
-        () => buildPortfolioHistory(holdings, localHistoryQuery.data),
-        [holdings, localHistoryQuery.data],
+        () => buildPortfolioHistory(holdings, localHistoryQuery.data, cedearVariations),
+        [holdings, localHistoryQuery.data, cedearVariations],
     );
     const metrics: PerformanceMetrics = useMemo(
         () => calculatePerformanceMetrics(historyResult.portfolioHistory),

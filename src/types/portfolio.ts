@@ -44,9 +44,8 @@ export interface Holding {
 
 export interface PortfolioCedearVariation {
     cedearSymbol: string;
-    currentPrice: number;
-    changePercent: number;
-    ccl: number;
+    usdPrice: number;
+    usdChangePercent: number;
     ratio: number;
 }
 

@@ -70,6 +70,11 @@ export function getCedearTickersForUnderlying(symbol: string, ratios: Record<str
     .filter((ticker) => findCedearRatio(ticker, ratios) !== null);
 }
 
+/** Returns the USD-settled BYMA ticker for a CEDEAR peso-line ticker. */
+export function toDollarCedearTicker(symbol: string): string {
+  return `${symbol.trim().toUpperCase().replace(/\.BA$/, '')}D`;
+}
+
 function getRatioForTicker(ticker: string, ratios: Record<string, number>): number | null {
   const direct = ratios[ticker];
   if (Number.isFinite(direct) && direct > 0) return direct;

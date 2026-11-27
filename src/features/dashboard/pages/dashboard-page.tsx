@@ -28,7 +28,7 @@ import { DashboardGuide } from "../components/onboarding/dashboard-guide";
 import { UsMarketStatus } from "../../../components/ui/us-market-status";
 import { useUsMarketSession } from "../../../hooks/use-us-market-session";
 import { fetchIolMarketData } from "../../../services/api/iol-market-data-api";
-import { getCedearTickersForUnderlying } from "../../../data/cedear-ratio-lookup";
+import { getCedearTickersForUnderlying, toDollarCedearTicker } from "../../../data/cedear-ratio-lookup";
 import type { CedearDailyVariation } from "../../../types/dashboard";
 
 const containerVariants = {
@@ -158,10 +158,17 @@ function DashboardPageContent() {
         ])),
         [selectedTickers, cedearRatios],
     );
-    const cedearRequests = useMemo(
-        () => [...new Set([...cedearTickersByUnderlying.values()].flat())]
-            .map((symbol) => ({ symbol, market: 'BCBA' as const, term: 'T0' as const })),
+    const dollarCedearTickersByUnderlying = useMemo(
+        () => new Map([...cedearTickersByUnderlying].map(([underlyingSymbol, tickers]) => [
+            underlyingSymbol,
+            tickers.map(toDollarCedearTicker),
+        ])),
         [cedearTickersByUnderlying],
+    );
+    const cedearRequests = useMemo(
+        () => [...new Set([...dollarCedearTickersByUnderlying.values()].flat())]
+            .map((symbol) => ({ symbol, market: 'BCBA' as const, term: 'T0' as const })),
+        [dollarCedearTickersByUnderlying],
     );
     const cedearVariation = useQuery({
         queryKey: ['dashboard-cedear-variation', cedearRequests],
@@ -172,7 +179,7 @@ function DashboardPageContent() {
     });
     const cedearQuotesBySymbol = useMemo(
         () => new Map((cedearVariation.data ?? []).flatMap((result) =>
-            'error' in result || result.quote.currency !== 'ARS'
+            'error' in result || result.quote.currency.toUpperCase() !== 'USD'
                 ? []
                 : [[result.request.symbol, result] as const],
         )),
@@ -180,19 +187,24 @@ function DashboardPageContent() {
     );
     const dailyCedearQuotes = useMemo<CedearDailyVariation[]>(
         () => selectedTickers.flatMap((underlyingSymbol) => {
-            const candidates = cedearTickersByUnderlying.get(underlyingSymbol) ?? [];
+            const candidates = dollarCedearTickersByUnderlying.get(underlyingSymbol) ?? [];
             if (candidates.length === 0) return [];
             const quote = candidates
                 .map((symbol) => cedearQuotesBySymbol.get(symbol))
-                .find((candidate) => candidate !== undefined);
+                .find((candidate) =>
+                    candidate !== undefined &&
+                    candidate.quote.currentPrice > 0 &&
+                    Number.isFinite(candidate.quote.currentPrice) &&
+                    Number.isFinite(candidate.quote.changePercent),
+                );
             return [{
                 underlyingSymbol,
                 cedearSymbol: quote?.request.symbol ?? candidates[0],
-                price: quote?.quote.currentPrice ?? null,
-                changePercent: quote?.quote.changePercent ?? null,
+                priceUsd: quote?.quote.currentPrice ?? null,
+                changePercentUsd: quote?.quote.changePercent ?? null,
             }];
         }),
-        [selectedTickers, cedearTickersByUnderlying, cedearQuotesBySymbol],
+        [selectedTickers, dollarCedearTickersByUnderlying, cedearQuotesBySymbol],
     );
 
     const assets = useMemo(() =>

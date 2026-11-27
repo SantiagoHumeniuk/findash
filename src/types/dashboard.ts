@@ -66,8 +66,8 @@ export interface AssetData {
 export interface CedearDailyVariation {
     underlyingSymbol: string;
     cedearSymbol: string;
-    price: number | null;
-    changePercent: number | null;
+    priceUsd: number | null;
+    changePercentUsd: number | null;
 }
 
 export interface AssetYahooInsights {

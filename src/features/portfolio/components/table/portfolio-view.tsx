@@ -92,10 +92,13 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
     return new Map<string, HoldingDailyMovement>(holdings.map((holding) => {
       const localMarket = holding.assetData.localMarket;
       if (localMarket?.kind === 'cedear') {
-        return [holding.symbol, calculateCedearDailyMovement(
+        const cedearMovement = calculateCedearDailyMovement(
           holding.quantity,
           cedearVariations.get(holding.symbol),
-        )] as const;
+        );
+        if (cedearMovement.profitLoss !== null) {
+          return [holding.symbol, cedearMovement] as const;
+        }
       }
 
       const symbol = holding.symbol.replace(/\.BA$/, '');

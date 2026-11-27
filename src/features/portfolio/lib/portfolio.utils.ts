@@ -26,61 +26,40 @@ export const formatDate = (dateString: string): string =>
 export const formatNumber = (value: number | string): string =>
   typeof value === "number" && isFinite(value) ? value.toFixed(2) : "";
 
-/**
- * Converts a CEDEAR's BYMA daily move into its USD portfolio value using the current CCL.
- */
+/** Converts the USD-settled CEDEAR daily move into the portfolio's USD value. */
 export function calculateCedearDailyMovement(
   quantity: number,
   variation: PortfolioCedearVariation | undefined,
 ): { profitLoss: number | null; percent: number | null; previousMarketValue: number | null } {
   if (
     !variation ||
-    !Number.isFinite(variation.currentPrice) ||
-    !Number.isFinite(variation.changePercent) ||
-    variation.changePercent <= -100 ||
-    !(variation.ccl > 0) ||
+    !Number.isFinite(variation.usdPrice) ||
+    variation.usdPrice <= 0 ||
+    !Number.isFinite(variation.usdChangePercent) ||
+    variation.usdChangePercent <= -100 ||
+    !Number.isFinite(variation.ratio) ||
     !(variation.ratio > 0)
-  ) return { profitLoss: null, percent: variation?.changePercent ?? null, previousMarketValue: null };
+  ) return { profitLoss: null, percent: variation?.usdChangePercent ?? null, previousMarketValue: null };
 
-  const previousPrice = variation.currentPrice / (1 + variation.changePercent / 100);
-  const usdPerCedear = variation.ratio / variation.ccl;
+  const previousPrice = variation.usdPrice / (1 + variation.usdChangePercent / 100);
+  const certificatesHeld = quantity * variation.ratio;
   return {
-    profitLoss: quantity * usdPerCedear * (variation.currentPrice - previousPrice),
-    percent: variation.changePercent,
-    previousMarketValue: quantity * usdPerCedear * previousPrice,
+    profitLoss: certificatesHeld * (variation.usdPrice - previousPrice),
+    percent: variation.usdChangePercent,
+    previousMarketValue: certificatesHeld * previousPrice,
   };
 }
 
-/**
- * Resolves the latest local CEDEAR quote, falling back to the portfolio's cached quote.
- */
+/** Resolves the latest USD CEDEAR quote when one is available. */
 export function getPortfolioCedearVariation(
   holding: Holding,
   variations?: ReadonlyMap<string, PortfolioCedearVariation>,
 ): PortfolioCedearVariation | undefined {
   const cached = variations?.get(holding.symbol);
-  if (cached) return cached;
-
-  const localMarket = holding.assetData.localMarket;
-  if (
-    localMarket?.kind !== "cedear" ||
-    !localMarket.cedearSymbol ||
-    !localMarket.cedearRatio ||
-    localMarket.dailyChangePercent === undefined
-  ) return undefined;
-
-  return {
-    cedearSymbol: localMarket.cedearSymbol,
-    currentPrice: localMarket.arsPrice,
-    changePercent: localMarket.dailyChangePercent,
-    ccl: localMarket.ccl,
-    ratio: localMarket.cedearRatio,
-  };
+  return cached;
 }
 
-/**
- * Values a holding in USD, using its local CEDEAR quote and cost basis when available.
- */
+/** Values a holding in USD, preferring its validated USD CEDEAR quote. */
 export function calculateHoldingValuation(
   holding: Holding,
   variation = getPortfolioCedearVariation(holding),
@@ -92,17 +71,17 @@ export function calculateHoldingValuation(
   plPercent: number;
 } {
   const localMarket = holding.assetData.localMarket;
-  const isCedear = localMarket?.kind === "cedear" && holding.localMarketCostBasis != null;
-  const ccl = variation?.ccl ?? localMarket?.ccl ?? 0;
-  const ratio = variation?.ratio ?? localMarket?.cedearRatio ?? 0;
-  const arsPrice = variation?.currentPrice ?? localMarket?.arsPrice ?? 0;
-  const currentPrice = isCedear && ccl > 0 && ratio > 0 && arsPrice > 0
-    ? arsPrice * ratio / ccl
+  const hasUsdCedearQuote = localMarket?.kind === "cedear" &&
+    variation !== undefined &&
+  Number.isFinite(variation.ratio) &&
+    variation.ratio > 0 &&
+  Number.isFinite(variation.usdPrice) &&
+    variation.usdPrice > 0;
+  const currentPrice = hasUsdCedearQuote
+    ? variation.usdPrice * variation.ratio
     : holding.assetData.quote?.price ?? 0;
   const marketValue = holding.quantity * currentPrice;
-  const costBasis = isCedear && holding.localMarketCostBasis != null && ccl > 0
-    ? holding.localMarketCostBasis / ccl
-    : holding.totalCost;
+  const costBasis = holding.totalCost;
   const pl = marketValue - costBasis;
 
   return {
@@ -159,12 +138,19 @@ export function calculatePortfolioMetrics(
     const plValue = valuation.pl;
     const plPercent = valuation.plPercent;
 
-    if (assetData?.localMarket?.kind === "cedear" && holding.localMarketCostBasis != null) {
+    if (
+      assetData?.localMarket?.kind === "cedear" &&
+      variation
+    ) {
       const dailyMovement = calculateCedearDailyMovement(holding.quantity, variation);
-      if (dailyMovement.profitLoss !== null) dailyPL += dailyMovement.profitLoss;
-    } else if (isFinite(currentPrice) && isFinite(dayChangePercent)) {
+      if (dailyMovement.profitLoss !== null) {
+        dailyPL += dailyMovement.profitLoss;
+      } else if (isFinite(currentPrice) && isFinite(dayChangePercent) && dayChangePercent > -100) {
+        dailyPL += holding.quantity * (currentPrice - currentPrice / (1 + dayChangePercent / 100));
+      }
+    } else if (isFinite(currentPrice) && isFinite(dayChangePercent) && dayChangePercent > -100) {
       // Precio ayer = Precio Hoy / (1 + (Cambio% / 100))
-      const previousDayPrice = currentPrice / (1 + (dayChangePercent / 100));
+      const previousDayPrice = currentPrice / (1 + dayChangePercent / 100);
       dailyPL += holding.quantity * (currentPrice - previousDayPrice);
     }
 
@@ -211,7 +197,10 @@ export function calculatePortfolioMetrics(
 /**
  * Procesa los holdings para generar datos de alocación
  */
-export function calculateAllocationData(holdings: Holding[]): {
+export function calculateAllocationData(
+  holdings: Holding[],
+  cedearVariations?: ReadonlyMap<string, PortfolioCedearVariation>,
+): {
   allocationData: AllocationDatum[];
   totalValue: number;
 } {
@@ -220,16 +209,19 @@ export function calculateAllocationData(holdings: Holding[]): {
   }
 
   // CORRECCIÓN: Usar h.assetData.quote.price
-  const totalValue = holdings.reduce(
-    (acc, h) => acc + h.quantity * (h.assetData.quote?.price ?? 0),
-    0
+  const values = holdings.map((holding) =>
+    calculateHoldingValuation(
+      holding,
+      getPortfolioCedearVariation(holding, cedearVariations),
+    ).marketValue,
   );
+  const totalValue = values.reduce((acc, value) => acc + value, 0);
 
-  const allocationData: AllocationDatum[] = holdings.map((h) => {
-    const value = h.quantity * (h.assetData.quote?.price ?? 0);
+  const allocationData: AllocationDatum[] = holdings.map((holding, index) => {
+    const value = values[index];
     const percentage = totalValue > 0 ? (value / totalValue) * 100 : 0;
     return {
-      name: h.symbol,
+      name: holding.symbol,
       value,
       percentage,
     };
@@ -241,18 +233,21 @@ export function calculateAllocationData(holdings: Holding[]): {
 /**
  * Calcula los datos de P&L por activo
  */
-export function calculatePlData(holdings: Holding[]): PlDatum[] {
+export function calculatePlData(
+  holdings: Holding[],
+  cedearVariations?: ReadonlyMap<string, PortfolioCedearVariation>,
+): PlDatum[] {
   if (!holdings || holdings.length === 0) return [];
 
-  return holdings.map((h) => {
-    // CORRECCIÓN: Usar h.assetData.quote.price
-    const marketValue = h.quantity * (h.assetData.quote?.price ?? 0);
-    const plValue = marketValue - h.totalCost;
-    const plPercent = h.totalCost > 0 ? ((marketValue - h.totalCost) / h.totalCost) * 100 : 0;
+  return holdings.map((holding) => {
+    const valuation = calculateHoldingValuation(
+      holding,
+      getPortfolioCedearVariation(holding, cedearVariations),
+    );
     return {
-      symbol: h.symbol,
-      pl: plPercent,
-      plValue: plValue,
+      symbol: holding.symbol,
+      pl: valuation.plPercent,
+      plValue: valuation.pl,
     };
   });
 }

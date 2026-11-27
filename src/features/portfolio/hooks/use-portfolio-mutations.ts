@@ -11,7 +11,6 @@ interface PortfolioQueryData {
     transactions: Transaction[];
     portfolioData: Record<string, AssetData>;
     portfolios: Portfolio[];
-    currentCcl?: number;
 }
 
 /**
@@ -73,7 +72,6 @@ export function usePortfolioMutations(portfolioQueryKey: QueryKey) {
                     transactions: updatedTransactions,
                     portfolioData: oldData?.portfolioData ?? {},
                     portfolios: oldData?.portfolios ?? [],
-                    currentCcl: oldData?.currentCcl ?? 0,
                 };
             });
 

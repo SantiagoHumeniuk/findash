@@ -120,11 +120,11 @@ describe('PortfolioView', () => {
   it('uses the IOL CEDEAR variation instead of the US underlying variation for portfolio positions', async () => {
     const updatedAt = new Date().toISOString();
     mocks.fetchIolMarketData.mockReset().mockResolvedValue([{
-      request: { symbol: 'NVDA', market: 'BCBA', term: 'T0' },
+      request: { symbol: 'NVDAD', market: 'BCBA', term: 'T0' },
       quote: {
-        currency: 'ARS',
-        currentPrice: 2_000,
-        closePrice: 1_900,
+        currency: 'USD',
+        currentPrice: 2,
+        closePrice: 1.9,
         changePercent: 5,
         lastUpdated: updatedAt,
       },
@@ -180,7 +180,7 @@ describe('PortfolioView', () => {
     expect(await screen.findAllByText('5.00%')).not.toHaveLength(0);
     expect(screen.queryByText('1.00%')).not.toBeInTheDocument();
     expect(mocks.fetchIolMarketData).toHaveBeenCalledWith([
-      { symbol: 'NVDA', market: 'BCBA', term: 'T0' },
+      { symbol: 'NVDAD', market: 'BCBA', term: 'T0' },
     ]);
   });
 

@@ -49,7 +49,6 @@ interface FetchPortfolioResult {
     transactions: Transaction[];
     portfolioData: Record<string, AssetData>;
     portfolios: Portfolio[];
-    currentCcl: number;
 }
 
 const fetchPortfolioData = async (
@@ -59,7 +58,7 @@ const fetchPortfolioData = async (
     cedearRatios: Record<string, number>,
 ): Promise<FetchPortfolioResult> => {
     if (!user || !profile) {
-        return { transactions: [], portfolioData: {}, portfolios: [], currentCcl: 0 };
+        return { transactions: [], portfolioData: {}, portfolios: [] };
     }
     const userId = user.id;
 
@@ -266,7 +265,7 @@ const fetchPortfolioData = async (
         });
     }
 
-    return { transactions, portfolioData, portfolios, currentCcl: cclRate };
+    return { transactions, portfolioData, portfolios };
 };
 
 
@@ -311,8 +310,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
 
     const holdings: Holding[] = useMemo(() => calculateHoldings(transactions, portfolioData), [transactions, portfolioData]);
     const totalPerformance = useMemo(
-        () => calculateTotalPerformance(transactions, holdings, data?.currentCcl),
-        [transactions, holdings, data?.currentCcl],
+        () => calculateTotalPerformance(transactions, holdings),
+        [transactions, holdings],
     );
     // Actions
     const selectPortfolio = (portfolioId: number | null) => {
