@@ -27,13 +27,17 @@ import { generateAdvisory } from '../../lib/advisory-engine';
 import { RecommendationModal } from '../modals/recommendation-modal';
 import { TransactionHistory } from './transaction-history';
 import { fetchYahooMarketQuotes } from '../../../../services/api/yahoo-finance-api';
-import { MarketVariationSection } from '../../../market-movers/components/market-variation-section';
+import { MarketVariationSection, type MarketVariationItem } from '../../../market-movers/components/market-variation-section';
 import { useUsMarketSession } from '../../../../hooks/use-us-market-session';
+import { isLocalPortfolioSymbol } from '../../lib/local-assets';
 
 export const PortfolioView = React.memo(function PortfolioView({ holdings, transactions, portfolioData, onDeleteAsset, onAddMore, onSell }: PortfolioViewProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'marketValue', desc: true }]);
   const marketSession = useUsMarketSession();
-  const marketSymbols = useMemo(() => [...new Set(holdings.map(({ symbol }) => symbol))], [holdings]);
+  const marketSymbols = useMemo(
+    () => [...new Set(holdings.filter(({ symbol }) => !isLocalPortfolioSymbol(symbol)).map(({ symbol }) => symbol))],
+    [holdings],
+  );
   const marketVariation = useQuery({
     queryKey: ['portfolio-market-variation', marketSymbols],
     queryFn: async () => {
@@ -48,6 +52,31 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
     staleTime: 60_000,
     refetchInterval: 2 * 60_000,
   });
+  const marketVariationItems = useMemo<MarketVariationItem[]>(() => [
+    ...holdings.flatMap(({ symbol, assetData }) => {
+      if (!isLocalPortfolioSymbol(symbol)) return [];
+      return [{
+        symbol: symbol.replace(/\.BA$/, ''),
+        name: assetData.profile.companyName,
+        price: { value: assetData.quote.price },
+        change: { value: assetData.quote.change },
+        changePercent: { value: assetData.quote.changePercentage },
+      }];
+    }),
+    ...(marketVariation.data ?? []).map((quote) => ({
+      symbol: quote.symbol,
+      name: quote.name,
+      price: quote.price,
+      change: quote.change,
+      changePercent: quote.changePercent,
+      preMarketPrice: quote.preMarketPrice,
+      preMarketChange: quote.preMarketChange,
+      preMarketChangePercent: quote.preMarketChangePercent,
+      postMarketPrice: quote.postMarketPrice,
+      postMarketChange: quote.postMarketChange,
+      postMarketChangePercent: quote.postMarketChangePercent,
+    })),
+  ], [holdings, marketVariation.data]);
   const totalMarketValue = useMemo(
     () => holdings.reduce((sum, holding) => sum + holding.marketValue, 0),
     [holdings],
@@ -226,19 +255,7 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
         title="Variación diaria"
         description="Variación por activo, incluyendo pre-market o post-market cuando hay cotización disponible."
         session={marketSession}
-        items={(marketVariation.data ?? []).map((quote) => ({
-          symbol: quote.symbol,
-          name: quote.name,
-          price: quote.price,
-          change: quote.change,
-          changePercent: quote.changePercent,
-          preMarketPrice: quote.preMarketPrice,
-          preMarketChange: quote.preMarketChange,
-          preMarketChangePercent: quote.preMarketChangePercent,
-          postMarketPrice: quote.postMarketPrice,
-          postMarketChange: quote.postMarketChange,
-          postMarketChangePercent: quote.postMarketChangePercent,
-        }))}
+        items={marketVariationItems}
         isLoading={marketVariation.isLoading}
         error={marketVariation.isError}
       />
