@@ -3,12 +3,12 @@
 import { useEffect, useRef, useMemo, useCallback, useState } from "react";
 import { useDashboard } from "../../../hooks/use-dashboard";
 import { usePortfolio } from "../../../hooks/use-portfolio";
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from "../../../hooks/use-auth";
 import { useConfig } from "../../../hooks/use-config";
 import { usePlanLimits } from "../../../hooks/use-plan-limits";
 import { fetchTickerData } from "../../../services/api/asset-api";
-import { fetchYahooAsset } from "../../../services/api/yahoo-finance-api";
+import { fetchYahooAsset, fetchYahooMarketQuotes } from "../../../services/api/yahoo-finance-api";
 import { toast } from "sonner";
 
 import { Card, CardHeader } from "../../../components/ui/card";
@@ -24,6 +24,9 @@ import { AssetData } from "../../../types/dashboard";
 import { ErrorBoundary } from "../../../components/error-boundary";
 import { PortfolioSelector } from "../../portfolio/components/portfolio-selector";
 import { DashboardGuide } from "../components/onboarding/dashboard-guide";
+import { MarketVariationSection } from "../../market-movers/components/market-variation-section";
+import { UsMarketStatus } from "../../../components/ui/us-market-status";
+import { useUsMarketSession } from "../../../hooks/use-us-market-session";
 
 const containerVariants = {
     hidden: { opacity: 0 },
@@ -45,6 +48,7 @@ function DashboardPageContent() {
     const { addTicker, removeTicker, selectedTickers, tickersRestored, hasSavedSelection } = useDashboard();
     const { holdings, loading: portfolioLoading, currentPortfolio } = usePortfolio();
     const { user, profile } = useAuth();
+    const marketSession = useUsMarketSession();
     const config = useConfig();
     const queryClient = useQueryClient();
     const { limit: comparisonLimit } = usePlanLimits('comparison', selectedTickers.length);
@@ -128,6 +132,21 @@ function DashboardPageContent() {
         }),
     });
 
+    const marketVariation = useQuery({
+        queryKey: ['dashboard-market-variation', selectedTickers],
+        queryFn: async () => {
+            const batches: string[][] = [];
+            for (let index = 0; index < selectedTickers.length; index += 20) {
+                batches.push(selectedTickers.slice(index, index + 20));
+            }
+            const responses = await Promise.all(batches.map((batch) => fetchYahooMarketQuotes(batch)));
+            return responses.flatMap((response) => response.quotes);
+        },
+        enabled: selectedTickers.length > 0,
+        staleTime: 60_000,
+        refetchInterval: 2 * 60_000,
+    });
+
     const assets = useMemo(() =>
         assetQueries
             .map(query => query.data)
@@ -198,6 +217,7 @@ function DashboardPageContent() {
                     </Button>
                 </div>
             </motion.div>
+            <UsMarketStatus session={marketSession} />
 
             <motion.div variants={itemVariants}>
                 <div id="ticker-search-container" className="overflow-hidden rounded-2xl border bg-card shadow-sm">
@@ -306,6 +326,27 @@ function DashboardPageContent() {
                         </Button>
                     </div>
 
+                    <MarketVariationSection
+                        title="Variación diaria"
+                        description="Variación de los activos seleccionados, incluyendo pre-market o post-market cuando hay cotización disponible."
+                        items={(marketVariation.data ?? []).map((quote) => ({
+                            symbol: quote.symbol,
+                            name: quote.name,
+                            price: quote.price,
+                            change: quote.change,
+                            changePercent: quote.changePercent,
+                            preMarketPrice: quote.preMarketPrice,
+                            preMarketChange: quote.preMarketChange,
+                            preMarketChangePercent: quote.preMarketChangePercent,
+                            postMarketPrice: quote.postMarketPrice,
+                            postMarketChange: quote.postMarketChange,
+                            postMarketChangePercent: quote.postMarketChangePercent,
+                        }))}
+                        isLoading={marketVariation.isLoading}
+                        error={marketVariation.isError}
+                        session={marketSession}
+                        showStatus={false}
+                    />
                     <DashboardTabs assets={assets} isLoading={isLoading} />
                 </motion.div>
             )}

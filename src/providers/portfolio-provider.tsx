@@ -278,8 +278,9 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     // Local state for selected portfolio ID
     const [currentPortfolioId, setCurrentPortfolioId] = useState<number | null>(null);
 
+    const portfolioQueryKey = ['portfolio', user?.id, cedearRatios] as const;
     const { data, isLoading, isError, error, refetch } = useQuery({
-        queryKey: ['portfolio', user?.id, cedearRatios],
+        queryKey: portfolioQueryKey,
         queryFn: () => fetchPortfolioData(user, profile, config, cedearRatios),
         enabled: !!user && !!profile,
         staleTime: 2 * 60 * 60 * 1000,
@@ -287,7 +288,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     });
     const isPortfolioLoading = !!user && !!profile && isLoading;
 
-    const { addTransaction: addTransactionMutation } = usePortfolioMutations();
+    const { addTransaction: addTransactionMutation } = usePortfolioMutations(portfolioQueryKey);
 
     const portfolios = useMemo(() => data?.portfolios ?? [], [data?.portfolios]);
     const allTransactions = useMemo(() => data?.transactions ?? [], [data?.transactions]);

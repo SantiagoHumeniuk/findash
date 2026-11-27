@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../../../../components/ui/table';
 import { Card, CardContent, CardHeader } from '../../../../components/ui/card';
 import { Button } from '../../../../components/ui/button';
@@ -25,9 +26,28 @@ import { AssetLogo } from '../../../../components/ui/asset-logo';
 import { generateAdvisory } from '../../lib/advisory-engine';
 import { RecommendationModal } from '../modals/recommendation-modal';
 import { TransactionHistory } from './transaction-history';
+import { fetchYahooMarketQuotes } from '../../../../services/api/yahoo-finance-api';
+import { MarketVariationSection } from '../../../market-movers/components/market-variation-section';
+import { useUsMarketSession } from '../../../../hooks/use-us-market-session';
 
 export const PortfolioView = React.memo(function PortfolioView({ holdings, transactions, portfolioData, onDeleteAsset, onAddMore, onSell }: PortfolioViewProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'marketValue', desc: true }]);
+  const marketSession = useUsMarketSession();
+  const marketSymbols = useMemo(() => [...new Set(holdings.map(({ symbol }) => symbol))], [holdings]);
+  const marketVariation = useQuery({
+    queryKey: ['portfolio-market-variation', marketSymbols],
+    queryFn: async () => {
+      const batches: string[][] = [];
+      for (let index = 0; index < marketSymbols.length; index += 20) {
+        batches.push(marketSymbols.slice(index, index + 20));
+      }
+      const responses = await Promise.all(batches.map((batch) => fetchYahooMarketQuotes(batch)));
+      return responses.flatMap((response) => response.quotes);
+    },
+    enabled: marketSymbols.length > 0,
+    staleTime: 60_000,
+    refetchInterval: 2 * 60_000,
+  });
   const totalMarketValue = useMemo(
     () => holdings.reduce((sum, holding) => sum + holding.marketValue, 0),
     [holdings],
@@ -61,12 +81,6 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
             <AssetLogo symbol={assetSymbol} name={name} src={asset.profile?.image} className="size-8" />
             <span className="block">
               <span className="font-semibold">{assetSymbol}</span>
-              {asset.localMarket && (
-                <span className="block text-[11px] text-muted-foreground">
-                  {asset.localMarket.kind === 'cedear' ? 'CEDEAR' : asset.profile.industry} · $ {asset.localMarket.arsPrice.toLocaleString('es-AR', { maximumFractionDigits: 2 })}
-                  {asset.localMarket.impliedCcl && ` · CCL implícito $${asset.localMarket.impliedCcl.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`}
-                </span>
-              )}
               {asset.priceUnavailable && (
                 <span className="block text-[11px] text-amber-600 dark:text-amber-400" title="Sin cotización hoy: se muestra a precio de compra">
                   Sin cotización hoy
@@ -96,7 +110,7 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
     },
     {
       accessorKey: 'marketValue',
-      header: 'Valor Mercado',
+      header: 'Total valorizado',
       cell: ({ getValue }) => formatCurrency(getValue() as number),
     },
     {
@@ -206,6 +220,29 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
   });
 
   return (
+    <>
+    {holdings.length > 0 && (
+      <MarketVariationSection
+        title="Variación diaria"
+        description="Variación por activo, incluyendo pre-market o post-market cuando hay cotización disponible."
+        session={marketSession}
+        items={(marketVariation.data ?? []).map((quote) => ({
+          symbol: quote.symbol,
+          name: quote.name,
+          price: quote.price,
+          change: quote.change,
+          changePercent: quote.changePercent,
+          preMarketPrice: quote.preMarketPrice,
+          preMarketChange: quote.preMarketChange,
+          preMarketChangePercent: quote.preMarketChangePercent,
+          postMarketPrice: quote.postMarketPrice,
+          postMarketChange: quote.postMarketChange,
+          postMarketChangePercent: quote.postMarketChangePercent,
+        }))}
+        isLoading={marketVariation.isLoading}
+        error={marketVariation.isError}
+      />
+    )}
     <Tabs defaultValue="positions">
       <Card className="overflow-hidden">
         <CardHeader className="p-0">
@@ -252,13 +289,6 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
                     {holding.holdingDays} días
                   </span>
                 </div>
-                {asset.localMarket && (
-                  <p className="mt-2 break-words text-xs text-muted-foreground">
-                    {asset.localMarket.kind === 'cedear' ? 'CEDEAR' : asset.profile.industry}
-                    {' · $'}{asset.localMarket.arsPrice.toLocaleString('es-AR', { maximumFractionDigits: 2 })}
-                    {asset.localMarket.impliedCcl && ` · CCL implícito $${asset.localMarket.impliedCcl.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`}
-                  </p>
-                )}
                 {asset.priceUnavailable && (
                   <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">Sin cotización hoy; se muestra el precio de compra.</p>
                 )}
@@ -276,7 +306,7 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
                     <dd className="break-words font-medium">{formatCurrency(holding.currentPrice)}</dd>
                   </div>
                   <div className="min-w-0">
-                    <dt className="text-xs text-muted-foreground">Valor de mercado</dt>
+                    <dt className="text-xs text-muted-foreground">Total valorizado</dt>
                     <dd className="break-words font-medium">{formatCurrency(holding.marketValue)}</dd>
                   </div>
                   <div className="min-w-0">
@@ -409,5 +439,6 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
         </CardContent>
       </Card>
     </Tabs>
+    </>
   );
 });

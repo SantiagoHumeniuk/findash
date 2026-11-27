@@ -37,6 +37,12 @@ export interface YahooFinanceQuote {
   previousClose: YahooFinanceMetric;
   marketTimestamp: number | null;
   marketState: string | null;
+  preMarketPrice?: YahooFinanceMetric;
+  preMarketChange?: YahooFinanceMetric;
+  preMarketChangePercent?: YahooFinanceMetric;
+  postMarketPrice?: YahooFinanceMetric;
+  postMarketChange?: YahooFinanceMetric;
+  postMarketChangePercent?: YahooFinanceMetric;
   exchange: string | null;
   delayedByMinutes: number | null;
   metrics: Record<string, number | null>;
@@ -692,6 +698,12 @@ function withQuoteExtras(quote: YahooFinanceQuoteCore): YahooFinanceQuote {
   const record = asRecord(quote);
   return {
     ...quote,
+    preMarketPrice: isMetric(record?.preMarketPrice) ? record.preMarketPrice : { value: null },
+    preMarketChange: isMetric(record?.preMarketChange) ? record.preMarketChange : { value: null },
+    preMarketChangePercent: isMetric(record?.preMarketChangePercent) ? record.preMarketChangePercent : { value: null },
+    postMarketPrice: isMetric(record?.postMarketPrice) ? record.postMarketPrice : { value: null },
+    postMarketChange: isMetric(record?.postMarketChange) ? record.postMarketChange : { value: null },
+    postMarketChangePercent: isMetric(record?.postMarketChangePercent) ? record.postMarketChangePercent : { value: null },
     quoteType: getString(record?.quoteType),
     dividendHistory: parseRecords(record?.dividendHistory, (item) => {
       const date = getString(item.date);
@@ -788,6 +800,12 @@ function isYahooFinanceQuote(value: unknown): value is YahooFinanceQuoteCore {
     (value.marketTimestamp === null || (typeof value.marketTimestamp === 'number' && Number.isFinite(value.marketTimestamp))) &&
     'marketState' in value &&
     isNullableString(value.marketState) &&
+    (!('preMarketPrice' in value) || isMetric(value.preMarketPrice)) &&
+    (!('preMarketChange' in value) || isMetric(value.preMarketChange)) &&
+    (!('preMarketChangePercent' in value) || isMetric(value.preMarketChangePercent)) &&
+    (!('postMarketPrice' in value) || isMetric(value.postMarketPrice)) &&
+    (!('postMarketChange' in value) || isMetric(value.postMarketChange)) &&
+    (!('postMarketChangePercent' in value) || isMetric(value.postMarketChangePercent)) &&
     'exchange' in value &&
     isNullableString(value.exchange) &&
     'delayedByMinutes' in value &&

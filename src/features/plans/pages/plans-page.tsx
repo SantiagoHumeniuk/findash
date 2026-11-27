@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Check, Crown, Zap, Rocket, Shield, Clock, CreditCard } from 'lucide-react';
 import { useConfig } from '../../../hooks/use-config';
 import { useAuth } from '../../../hooks/use-auth';
+import { usePageMeta } from '../../../hooks/use-page-meta';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../../components/ui/card';
 import { Button } from '../../../components/ui/button';
 import { Badge } from '../../../components/ui/badge';
@@ -18,6 +19,7 @@ import { paymentService, type SubscriptionRequest } from '../../../services/paym
 export default function PlansPage() {
   const config = useConfig();
   const { user, profile } = useAuth();
+  usePageMeta('Planes y precios', 'Compará los planes de FinDash y elegí el acceso que mejor se adapta a tus necesidades de análisis financiero.');
 
   const [selectedPlanForPayment, setSelectedPlanForPayment] = useState<'plus' | 'premium' | null>(null);
   const [userPendingRequest, setUserPendingRequest] = useState<SubscriptionRequest | null>(null);

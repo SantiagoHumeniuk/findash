@@ -37,6 +37,24 @@ describe('buildPortfolioSummary', () => {
       { quantity: 3 },
     ])).toEqual([]);
   });
+
+  it('uses the active pre-market price and move for the daily portfolio summary', () => {
+    const marketQuote = {
+      price: { value: 100 },
+      change: { value: 2 },
+      changePercent: { value: 2 },
+      preMarketPrice: { value: 103 },
+      preMarketChange: { value: 5 },
+      preMarketChangePercent: { value: 5 },
+    };
+    const summary = buildPortfolioSummary(
+      [{ quantity: 4, assetData: asset('AAPL') }],
+      new Map([['AAPL', marketQuote]]),
+      'pre-market',
+    );
+    expect(summary[0]).toMatchObject({ value: 412, dayChange: 20 });
+    expect(summary[0].dayChangePercent).toBeCloseTo((20 / 392) * 100);
+  });
 });
 
 describe('buildUnifiedTotal', () => {

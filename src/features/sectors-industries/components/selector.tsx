@@ -82,7 +82,7 @@ export const Selector: React.FC<SelectorProps> = ({
             </div>
           </div>
           <Select
-            value={value ?? undefined}
+            value={value ?? ''}
             onValueChange={onChange}
             disabled={isLoading || options.length === 0}
           >

@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Mail, Send, Twitter, Linkedin, Github, Instagram } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfig } from '../../../hooks/use-config';
+import { usePageMeta } from '../../../hooks/use-page-meta';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/ui/card';
 import { Input } from '../../../components/ui/input';
 import { Label } from '../../../components/ui/label';
@@ -25,6 +26,7 @@ import { contactService } from '../../../services/contact-service';
  */
 export default function ContactPage() {
   const config = useConfig();
+  usePageMeta('Contacto', 'Contactá al equipo de FinDash para consultas, sugerencias y asistencia con la plataforma.');
   const [loading, setLoading] = React.useState(false);
   const [formData, setFormData] = React.useState({
     name: '',

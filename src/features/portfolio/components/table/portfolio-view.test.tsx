@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AssetData } from '../../../../types/dashboard';
 import type { HoldingWithMetrics } from '../../../../types/portfolio';
 import { PortfolioView } from './portfolio-view';
@@ -8,12 +9,16 @@ import { PortfolioView } from './portfolio-view';
 vi.mock('../../../../components/ui/asset-logo', () => ({ AssetLogo: () => null }));
 vi.mock('../../lib/advisory-engine', () => ({ generateAdvisory: () => ({}) }));
 vi.mock('../modals/recommendation-modal', () => ({ RecommendationModal: () => null }));
+vi.mock('../../../../services/api/yahoo-finance-api', () => ({
+  fetchYahooMarketQuotes: vi.fn().mockResolvedValue({ fetchedAt: '', quotes: [] }),
+}));
 
 describe('PortfolioView', () => {
   it('shows positions by default and lets users open the transaction history', async () => {
     const assetData = {
       profile: { symbol: 'GOOGL', companyName: 'Alphabet', image: '', industry: 'Technology' },
       quote: { symbol: 'GOOGL', name: 'Alphabet', price: 180, change: 0, changePercentage: 0 },
+      localMarket: { kind: 'cedear', arsPrice: 11_200, ccl: 1_812.3, impliedCcl: 1_812.3, fetchedAt: '2026-01-01' },
     } as AssetData;
     const holding = {
       symbol: 'GOOGL',
@@ -29,22 +34,27 @@ describe('PortfolioView', () => {
     } as HoldingWithMetrics;
 
     render(
-      <MemoryRouter>
-        <PortfolioView
-          holdings={[holding]}
-          transactions={[]}
-          portfolioData={{ GOOGL: assetData }}
-          onDeleteAsset={vi.fn()}
-          onAddMore={vi.fn()}
-          onSell={vi.fn()}
-        />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <PortfolioView
+            holdings={[holding]}
+            transactions={[]}
+            portfolioData={{ GOOGL: assetData }}
+            onDeleteAsset={vi.fn()}
+            onAddMore={vi.fn()}
+            onSell={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     const assetLinks = screen.getAllByRole('link', { name: 'Ver detalle de GOOGL' });
     expect(assetLinks).toHaveLength(2);
     assetLinks.forEach(link => expect(link).toHaveAttribute('href', '/asset/GOOGL'));
     expect(screen.getByRole('tab', { name: /Posiciones abiertas 1/ })).toHaveAttribute('data-state', 'active');
+    expect(screen.getByText('Total valorizado')).toBeInTheDocument();
+    expect(screen.queryByText(/CCL implícito/)).not.toBeInTheDocument();
+    expect(screen.queryByText('CEDEAR')).not.toBeInTheDocument();
     const transactionsTab = screen.getByRole('tab', { name: /Historial de transacciones 0/ });
     expect(transactionsTab).toBeInTheDocument();
     expect(screen.getAllByRole('row')[1]).toHaveClass('hover:bg-primary/10');

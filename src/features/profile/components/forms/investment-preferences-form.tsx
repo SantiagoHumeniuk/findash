@@ -49,7 +49,7 @@ export function InvestmentPreferencesForm({
           <div className="space-y-1.5 sm:space-y-2">
             <Label className="text-xs sm:text-sm font-medium">Perfil de Inversor</Label>
             <Select
-              value={investorProfile || undefined}
+              value={investorProfile ?? ''}
               onValueChange={onInvestorProfileChange}
             >
               <SelectTrigger className="transition-all duration-200 focus:ring-2 focus:ring-primary/20">
@@ -64,7 +64,7 @@ export function InvestmentPreferencesForm({
           </div>
           <div className="space-y-1.5 sm:space-y-2">
             <Label className="text-xs sm:text-sm font-medium">Nivel de Experiencia</Label>
-            <Select value={experience || undefined} onValueChange={onExperienceChange}>
+            <Select value={experience ?? ''} onValueChange={onExperienceChange}>
               <SelectTrigger className="transition-all duration-200 focus:ring-2 focus:ring-primary/20">
                 <SelectValue placeholder="Seleccioná tu experiencia..." />
               </SelectTrigger>

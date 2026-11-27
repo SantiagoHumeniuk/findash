@@ -290,6 +290,7 @@ export function MarketHeatmap() {
                     kind?: 'sector' | 'company';
                     name?: string;
                     company?: string;
+                    sector?: string;
                     companyCount?: number;
                     change?: number | null;
                     size?: number;

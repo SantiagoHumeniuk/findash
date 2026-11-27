@@ -6,7 +6,7 @@
   "scripts": {
     "build:asset-builder": "node scripts/build-asset-builder.mjs",
     "dev": "vite",
-    "build": "vite build",
+    "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",
