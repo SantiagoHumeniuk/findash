@@ -4,7 +4,6 @@ import { BuyAssetDialog } from '../components/modals/buy-asset-dialog';
 import { useState, useMemo, useCallback } from 'react';
 import { usePortfolio } from '../../../hooks/use-portfolio';
 import { usePortfolioHistory } from '../hooks/use-portfolio-history';
-import { usePortfolioCedearVariations } from '../hooks/use-portfolio-cedear-variations';
 import { motion } from 'framer-motion';
 import { LayoutDashboard, FileDown } from 'lucide-react';
 import { toast } from 'sonner';
@@ -21,7 +20,6 @@ import {
   calculateHoldingValuation,
   calculatePlData,
   calculatePortfolioMetrics,
-  getPortfolioCedearVariation,
 } from '../lib/portfolio.utils';
 import { calculateTotalPerformance } from '../../../utils/portfolio-calculations';
 import { usePortfolioAnalytics } from '../hooks/use-portfolio-analytics';
@@ -43,14 +41,13 @@ import { ErrorScreen } from '../../../components/ui/error-screen';
 
 function PortfolioPageContent() {
   const { holdings, transactions, loading, error, refreshPortfolio, deleteAsset, portfolioData } = usePortfolio();
-  const { variations: cedearVariations } = usePortfolioCedearVariations(holdings);
   const {
     metrics: historicalMetrics,
     portfolioHistory,
     historyCoveragePercent,
     historyUnavailableSymbols,
     isLoading: isPortfolioHistoryLoading,
-  } = usePortfolioHistory(holdings, cedearVariations);
+  } = usePortfolioHistory(holdings);
   const { data: portfolioAnalytics } = usePortfolioAnalytics();
 
   const { theme } = useTheme();
@@ -84,10 +81,7 @@ function PortfolioPageContent() {
       const currentHolding = portfolioData[h.symbol]
         ? { ...h, assetData: portfolioData[h.symbol] }
         : h;
-      const valuation = calculateHoldingValuation(
-        currentHolding,
-        getPortfolioCedearVariation(currentHolding, cedearVariations),
-      );
+      const valuation = calculateHoldingValuation(currentHolding);
 
       // Calcular días de tenencia
       const firstPurchase = transactions
@@ -107,11 +101,11 @@ function PortfolioPageContent() {
         holdingDays,
       };
     });
-  }, [holdings, portfolioData, loading, transactions, cedearVariations]);
+  }, [holdings, portfolioData, loading, transactions]);
 
   const currentTotalPerformance = useMemo(
-    () => calculateTotalPerformance(transactions, holdings, cedearVariations),
-    [transactions, holdings, cedearVariations],
+    () => calculateTotalPerformance(transactions, holdings),
+    [transactions, holdings],
   );
 
   const avgHoldingDays = useMemo(() => {
@@ -130,10 +124,10 @@ function PortfolioPageContent() {
       );
       const currentValue = holdingsWithMetrics.reduce((sum, h) => sum + h.marketValue, 0);
       const totalQuantity = holdings.reduce((sum, h) => sum + h.quantity, 0);
-      const portfolioMetrics = calculatePortfolioMetrics(holdings, portfolioData, cedearVariations);
+      const portfolioMetrics = calculatePortfolioMetrics(holdings, portfolioData);
       const portfolioDailyReturn = calculateDailyPlPercent(portfolioMetrics.currentValue, portfolioMetrics.dailyPL);
-      const allocation = calculateAllocationData(holdings, cedearVariations).allocationData;
-      const assetReturns = calculatePlData(holdings, cedearVariations);
+      const allocation = calculateAllocationData(holdings).allocationData;
+      const assetReturns = calculatePlData(holdings);
       const pdfMetrics = [
         { label: 'Valor actual', value: formatCurrency(portfolioMetrics.currentValue) },
         { label: 'G/P de posiciones', value: formatCurrency(portfolioMetrics.currentPL) },
@@ -316,7 +310,6 @@ function PortfolioPageContent() {
               holdings={holdings} 
               portfolioHistory={portfolioHistory} 
               portfolioData={portfolioData} 
-              cedearVariations={cedearVariations}
             />
         </div>
 

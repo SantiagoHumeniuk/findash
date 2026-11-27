@@ -1,7 +1,6 @@
 // src/features/dashboard/components/analysis/price-analysis-table.tsx
 
 import React, { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { AssetData } from "../../../../types/dashboard";
 import { Button } from "../../../../components/ui/button";
 import { ArrowDown, ArrowUp, Download, BarChart2, ShoppingCart } from "lucide-react";
@@ -19,13 +18,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
 import { usePrefetchAsset } from "../../../../hooks/use-prefetch-asset";
 import { usePlanFeature } from "../../../../hooks/use-plan-feature";
-import { fetchYahooHistory } from "../../../../services/api/yahoo-finance-api";
 import { mapYahooPeriodChange } from "../../../../services/api/yahoo-finance-mappers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../../../components/ui/select";
 import { getMarketMovement } from "../../../../lib/us-market-session";
 import { useUsMarketSession } from "../../../../hooks/use-us-market-session";
 import type { MarketVariationItem } from "../../../market-movers/components/market-variation-section";
-import type { CedearDailyVariation } from "../../../../types/dashboard";
 
 // --- Tipos Auxiliares ---
 interface PreparedAssetRow {
@@ -52,11 +49,9 @@ interface PreparedAssetRow {
 interface PriceAnalysisTableProps {
     assets: AssetData[];
     dailyQuotes?: MarketVariationItem[];
-    dailyCedearQuotes?: CedearDailyVariation[];
 }
 
 type SortKey = 'symbol' | 'currentPrice' | 'dayChange' | 'monthChange' | 'yearChange' | 'stdDev' | 'sharpeRatio' | 'targetConsensus';
-type PriceView = 'underlying' | 'cedear';
 interface PriceHistory {
     date: string;
     close: number;
@@ -112,9 +107,8 @@ const getReturnColor = (value: number | null) =>
             : 'text-rose-600 dark:text-rose-400';
 
 // --- Componente Principal ---
-export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ assets, dailyQuotes = [], dailyCedearQuotes = [] }: PriceAnalysisTableProps) {
+export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ assets, dailyQuotes = [] }: PriceAnalysisTableProps) {
     const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: "symbol", dir: "asc" });
-    const [priceView, setPriceView] = useState<PriceView>('underlying');
     const { theme } = useTheme();
     const marketSession = useUsMarketSession();
     const [buyModalInfo, setBuyModalInfo] = useState({ isOpen: false, ticker: null as string | null, price: null as number | null });
@@ -126,119 +120,45 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
         () => new Map(dailyQuotes.map((quote) => [quote.symbol, quote])),
         [dailyQuotes],
     );
-    const dailyCedearQuotesByUnderlying = useMemo(
-        () => new Map(dailyCedearQuotes.map((quote) => [quote.underlyingSymbol, quote])),
-        [dailyCedearQuotes],
-    );
-    const usdCedearQuotes = useMemo(
-        () => dailyCedearQuotes.filter((quote) =>
-            quote.priceUsd !== null &&
-            Number.isFinite(quote.priceUsd) &&
-            quote.priceUsd > 0 &&
-            quote.changePercentUsd !== null &&
-            Number.isFinite(quote.changePercentUsd) &&
-            quote.changePercentUsd > -100,
-        ),
-        [dailyCedearQuotes],
-    );
-    const cedearHistoryQuery = useQuery({
-        queryKey: ['dashboard-cedear-usd-history', usdCedearQuotes
-            .map(({ underlyingSymbol, cedearSymbol }) => `${underlyingSymbol}:${cedearSymbol}`)
-            .sort()],
-        queryFn: async () => {
-            const histories = await Promise.all(usdCedearQuotes.map(async (quote) => {
-                try {
-                    const response = await fetchYahooHistory(`${quote.cedearSymbol}.BA`, '1y', '1d');
-                    if (response.currency?.toUpperCase() !== 'USD') {
-                        console.warn(`Se omitió el historial de ${quote.cedearSymbol}: Yahoo no lo devolvió en USD.`);
-                        return [quote.underlyingSymbol, null] as const;
-                    }
-                    return [quote.underlyingSymbol, response.history] as const;
-                } catch (error) {
-                    console.warn(`No se pudo consultar el historial USD de ${quote.cedearSymbol}:`, error);
-                    return [quote.underlyingSymbol, null] as const;
-                }
-            }));
-            return new Map(histories);
-        },
-        enabled: priceView === 'cedear' && usdCedearQuotes.length > 0,
-        staleTime: 60 * 60 * 1000,
-        gcTime: 6 * 60 * 60 * 1000,
-    });
-
     // Preparación de datos y cálculos al vuelo
     const preparedAssets = useMemo((): PreparedAssetRow[] => {
         return assets.map(asset => {
             const history = asset.historicalReturns || [];
             const marketQuote = dailyQuotesBySymbol.get(asset.profile.symbol);
             const movement = marketQuote ? getMarketMovement(marketQuote, marketSession.phase) : null;
-            const cedearQuote = dailyCedearQuotesByUnderlying.get(asset.profile.symbol);
-            const hasCedearUsdQuote = cedearQuote?.priceUsd != null &&
-                Number.isFinite(cedearQuote.priceUsd) &&
-                cedearQuote.priceUsd > 0 &&
-                cedearQuote.changePercentUsd != null &&
-                Number.isFinite(cedearQuote.changePercentUsd) &&
-                cedearQuote.changePercentUsd > -100;
-            const useCedearView = priceView === 'cedear' && hasCedearUsdQuote;
             const underlyingPrice = movement?.price ?? asset.quote?.price ?? null;
             const underlyingChange = movement?.changePercent ?? asset.quote?.changePercentage ?? null;
             const usReturns = getDailyReturns(history);
-            const cedearHistory = cedearHistoryQuery.data?.get(asset.profile.symbol) ?? [];
-            const cedearReturns = getDailyReturns(cedearHistory);
             const usMonthChange = asset.dataSource === 'Yahoo Finance'
                 ? mapYahooPeriodChange(history, 1) ?? asset.stockPriceChange["1M"] ?? null
                 : asset.stockPriceChange["1M"] ?? null;
             const usYearChange = asset.dataSource === 'Yahoo Finance'
                 ? mapYahooPeriodChange(history, 12) ?? asset.stockPriceChange["1Y"] ?? null
                 : asset.stockPriceChange["1Y"] ?? null;
-            const cedearMonthChange = mapYahooPeriodChange(cedearHistory, 1);
-            const cedearYearChange = mapYahooPeriodChange(cedearHistory, 12);
-            const cedearStdDev = cedearReturns.length >= 30
-                ? computeStdDevPct(cedearReturns.slice(-30))
-                : null;
-            const cedearSharpe = computeSharpe(cedearReturns);
-            const useCedearMonth = useCedearView && cedearMonthChange !== null;
-            const useCedearYear = useCedearView && cedearYearChange !== null;
-            const useCedearVolatility = useCedearView && cedearStdDev !== null;
-            const useCedearSharpe = useCedearView && cedearSharpe !== null;
             return {
                 symbol: asset.profile.symbol,
                 companyName: asset.profile.companyName,
                 image: asset.profile.image,
-                currentPrice: useCedearView ? cedearQuote.priceUsd : underlyingPrice,
-                dayChange: useCedearView ? cedearQuote.changePercentUsd : underlyingChange,
-                dayChangeLabel: useCedearView ? 'Variación diaria · CEDEAR USD' : 'Variación diaria · Acción USA',
-                dayPeriod: useCedearView
-                    ? `${cedearQuote.cedearSymbol} · Última rueda BYMA`
-                    : movement?.isExtended
+                currentPrice: underlyingPrice,
+                dayChange: underlyingChange,
+                dayChangeLabel: 'Variación diaria · Acción USA',
+                dayPeriod: movement?.isExtended
                     ? marketSession.phase === 'pre-market' ? 'Pre-market' : 'Post-market'
                     : 'Última rueda',
-                priceLabel: useCedearView
-                    ? `Cotización CEDEAR ${cedearQuote.cedearSymbol} · USD`
-                    : 'Cotización USA · USD',
-                monthChange: useCedearMonth ? cedearMonthChange : usMonthChange,
-                monthChangeLabel: useCedearMonth
-                    ? 'Variación mensual · CEDEAR USD'
-                    : 'Variación mensual · Acción USA',
-                yearChange: useCedearYear ? cedearYearChange : usYearChange,
-                yearChangeLabel: useCedearYear
-                    ? 'Variación anual · CEDEAR USD'
-                    : 'Variación anual · Acción USA',
-                stdDev: useCedearVolatility
-                    ? cedearStdDev
-                    : computeStdDevPct(usReturns.slice(-30)) ?? null,
-                volatilityLabel: useCedearVolatility
-                    ? 'Volatilidad · CEDEAR USD'
-                    : 'Volatilidad · Acción USA',
-                sharpeRatio: useCedearSharpe ? cedearSharpe : computeSharpe(usReturns) ?? null,
-                sharpeLabel: useCedearSharpe
-                    ? 'Ratio Sharpe · CEDEAR USD'
-                    : 'Ratio Sharpe · Acción USA',
+                priceLabel: 'Cotización USA · USD',
+                monthChange: usMonthChange,
+                monthChangeLabel: 'Variación mensual · Acción USA',
+                yearChange: usYearChange,
+                yearChangeLabel: 'Variación anual · Acción USA',
+                stdDev: computeStdDevPct(usReturns.slice(-30)) ?? null,
+                volatilityLabel: 'Volatilidad · Acción USA',
+                sharpeRatio: computeSharpe(usReturns) ?? null,
+                sharpeLabel: 'Ratio Sharpe · Acción USA',
                 targetConsensus: asset.priceTargetConsensus?.targetConsensus ?? null,
                 original: asset
             };
         });
-    }, [assets, dailyQuotesBySymbol, dailyCedearQuotesByUnderlying, cedearHistoryQuery.data, marketSession.phase, priceView]);
+    }, [assets, dailyQuotesBySymbol, marketSession.phase]);
 
     // Lógica de Ordenamiento
     const sortedAssets = useMemo(() => {
@@ -259,10 +179,6 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
     const handleSortChange = (key: string) => {
         const option = sortOptions.find(item => item.value === key);
         if (option) setSort(prev => ({ ...prev, key: option.value }));
-    };
-
-    const handlePriceViewChange = (value: string) => {
-        if (value === 'underlying' || value === 'cedear') setPriceView(value);
     };
 
     const handlePdfExport = () => {
@@ -333,20 +249,6 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                         </div>
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                             <div className="flex items-center gap-2">
-                                <span className="hidden text-xs font-medium text-muted-foreground sm:inline">Vista</span>
-                                <Select
-                                    value={priceView}
-                                    onValueChange={handlePriceViewChange}
-                                    disabled={usdCedearQuotes.length === 0}
-                                >
-                                    <SelectTrigger aria-label="Vista de cotización" className="h-9 w-full rounded-lg bg-background sm:w-[170px]">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="underlying">Acción USA</SelectItem>
-                                        <SelectItem value="cedear">CEDEAR (USD)</SelectItem>
-                                    </SelectContent>
-                                </Select>
                                 <span className="hidden text-xs font-medium text-muted-foreground sm:inline">Ordenar</span>
                                 <Select value={sort.key} onValueChange={handleSortChange}>
                                     <SelectTrigger aria-label="Ordenar activos por" className="h-9 w-full rounded-lg bg-background sm:w-[170px]">

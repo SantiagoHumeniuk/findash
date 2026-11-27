@@ -63,13 +63,6 @@ export interface AssetData {
     priceUnavailable?: boolean;
 }
 
-export interface CedearDailyVariation {
-    underlyingSymbol: string;
-    cedearSymbol: string;
-    priceUsd: number | null;
-    changePercentUsd: number | null;
-}
-
 export interface AssetYahooInsights {
     ownership: YahooOwnership | null;
     nextEarnings: YahooNextEarnings | null;

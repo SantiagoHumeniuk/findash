@@ -42,13 +42,6 @@ export interface Holding {
     localMarketCostBasis?: number | null;
 }
 
-export interface PortfolioCedearVariation {
-    cedearSymbol: string;
-    usdPrice: number;
-    usdChangePercent: number;
-    ratio: number;
-}
-
 /**
  * Extiende `Holding` con métricas calculadas para la UI.
  */

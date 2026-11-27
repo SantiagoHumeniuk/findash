@@ -4,8 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../../../components
 import { Holding, PortfolioContextType, Transaction } from '../../../../types/portfolio';
 import { AssetData } from '../../../../types/dashboard';
 import { formatCurrency, formatPercent } from '../../../../lib/utils';
-import { calculateHoldingValuation, calculatePortfolioMetrics, formatNumber, getColorClass, getPortfolioCedearVariation } from '../../lib/portfolio.utils';
-import { usePortfolioCedearVariations } from '../../hooks/use-portfolio-cedear-variations';
+import { calculateHoldingValuation, calculatePortfolioMetrics, formatNumber, getColorClass } from '../../lib/portfolio.utils';
 import { calculateTotalPerformance } from '../../../../utils/portfolio-calculations';
 import { PerformanceMetrics } from '../../../../utils/performance-metrics';
 import {
@@ -53,16 +52,15 @@ export function PortfolioStats({
   historyIsLoading = false,
 }: PortfolioStatsProps) {
   const { data: ccl } = useCclRate();
-  const { variations: cedearVariations } = usePortfolioCedearVariations(holdings);
   const metrics = useMemo(() => {
-    const portfolioMetrics = calculatePortfolioMetrics(holdings, portfolioData, cedearVariations);
+    const portfolioMetrics = calculatePortfolioMetrics(holdings, portfolioData);
     return { ...portfolioMetrics, avgHoldingDays: avgHoldingDays ?? 0 };
-  }, [holdings, portfolioData, avgHoldingDays, cedearVariations]);
+  }, [holdings, portfolioData, avgHoldingDays]);
   const displayTotalPerformance = useMemo(
     () => transactions
-      ? calculateTotalPerformance(transactions, holdings, cedearVariations)
+      ? calculateTotalPerformance(transactions, holdings)
       : totalPerformance,
-    [transactions, holdings, cedearVariations, totalPerformance],
+    [transactions, holdings, totalPerformance],
   );
   const dailyPlPercent = metrics.currentValue > metrics.dailyPL
     ? (metrics.dailyPL / (metrics.currentValue - metrics.dailyPL)) * 100
@@ -75,17 +73,14 @@ export function PortfolioStats({
       const currentAsset = portfolioData[holding.symbol]
         ? { ...holding, assetData: portfolioData[holding.symbol] }
         : holding;
-      const valuation = calculateHoldingValuation(
-        currentAsset,
-        getPortfolioCedearVariation(currentAsset, cedearVariations),
-      );
+      const valuation = calculateHoldingValuation(currentAsset);
       const value = Number.isFinite(valuation.marketValue) ? valuation.marketValue : 0;
       return !current || value > current.value ? { symbol: holding.symbol, value } : current;
     }, null);
     return largest
       ? { symbol: largest.symbol, weight: (largest.value / metrics.currentValue) * 100 }
       : null;
-  }, [holdings, portfolioData, metrics.currentValue, cedearVariations]);
+  }, [holdings, portfolioData, metrics.currentValue]);
   const positivePositionPercent = useMemo(() => {
     let valuedPositions = 0;
     let positivePositions = 0;
@@ -94,10 +89,7 @@ export function PortfolioStats({
       const currentAsset = portfolioData[holding.symbol]
         ? { ...holding, assetData: portfolioData[holding.symbol] }
         : holding;
-      const valuation = calculateHoldingValuation(
-        currentAsset,
-        getPortfolioCedearVariation(currentAsset, cedearVariations),
-      );
+      const valuation = calculateHoldingValuation(currentAsset);
       if (!Number.isFinite(valuation.currentPrice) || valuation.currentPrice <= 0) continue;
 
       valuedPositions += 1;
@@ -105,7 +97,7 @@ export function PortfolioStats({
     }
 
     return valuedPositions > 0 ? (positivePositions / valuedPositions) * 100 : null;
-  }, [holdings, portfolioData, cedearVariations]);
+  }, [holdings, portfolioData]);
   return (
     <section aria-label="Resumen del portafolio" className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-3">

@@ -20,7 +20,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { PortfolioViewProps } from '../../types/portfolio.types';
 import { HoldingWithMetrics } from '../../../../types/portfolio';
 import { formatCurrency, formatPercent } from '../../../../lib/utils';
-import { calculateCedearDailyMovement, formatQuantity } from '../../lib/portfolio.utils';
+import { formatQuantity } from '../../lib/portfolio.utils';
 import { AssetLogo } from '../../../../components/ui/asset-logo';
 
 import { generateAdvisory } from '../../lib/advisory-engine';
@@ -31,7 +31,6 @@ import type { MarketVariationItem } from '../../../market-movers/components/mark
 import { useUsMarketSession } from '../../../../hooks/use-us-market-session';
 import { getMarketMovement } from '../../../../lib/us-market-session';
 import { isLocalPortfolioSymbol } from '../../lib/local-assets';
-import { usePortfolioCedearVariations } from '../../hooks/use-portfolio-cedear-variations';
 
 interface HoldingDailyMovement {
   profitLoss: number | null;
@@ -42,7 +41,6 @@ interface HoldingDailyMovement {
 export const PortfolioView = React.memo(function PortfolioView({ holdings, transactions, portfolioData, onDeleteAsset, onAddMore, onSell }: PortfolioViewProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'marketValue', desc: true }]);
   const marketSession = useUsMarketSession();
-  const { variations: cedearVariations, isError: cedearVariationIsError, hasQuoteErrors } = usePortfolioCedearVariations(holdings);
   const marketSymbols = useMemo(
     () => [...new Set(holdings.filter(({ symbol }) => !isLocalPortfolioSymbol(symbol)).map(({ symbol }) => symbol))],
     [holdings],
@@ -90,17 +88,6 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
     const quotesBySymbol = new Map(marketVariationItems.map((quote) => [quote.symbol, quote]));
 
     return new Map<string, HoldingDailyMovement>(holdings.map((holding) => {
-      const localMarket = holding.assetData.localMarket;
-      if (localMarket?.kind === 'cedear') {
-        const cedearMovement = calculateCedearDailyMovement(
-          holding.quantity,
-          cedearVariations.get(holding.symbol),
-        );
-        if (cedearMovement.profitLoss !== null) {
-          return [holding.symbol, cedearMovement] as const;
-        }
-      }
-
       const symbol = holding.symbol.replace(/\.BA$/, '');
       const marketQuote = quotesBySymbol.get(symbol);
       const movement = marketQuote ? getMarketMovement(marketQuote, marketSession.phase) : null;
@@ -126,7 +113,7 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
           : holding.quantity * (currentPrice - change),
       }] as const;
     }));
-  }, [holdings, marketVariationItems, marketSession.phase, cedearVariations]);
+  }, [holdings, marketVariationItems, marketSession.phase]);
   const totalMarketValue = useMemo(
     () => holdings.reduce((sum, holding) => sum + holding.marketValue, 0),
     [holdings],
@@ -362,7 +349,7 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
               </div>
             ) : (
               <div className="p-4 sm:p-6">
-                {(marketVariation.isError || cedearVariationIsError || hasQuoteErrors) && (
+                {marketVariation.isError && (
                   <p role="alert" className="mb-4 text-sm text-destructive">
                     No se pudo actualizar la variación diaria del mercado; se muestran las últimas cotizaciones disponibles.
                   </p>

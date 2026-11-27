@@ -3,7 +3,7 @@
 import React, { useMemo } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../../components/ui/card";
-import { Holding, PortfolioCedearVariation } from "../../../../types/portfolio";
+import { Holding } from "../../../../types/portfolio";
 import { BarChart3, PieChart as PieChartIcon } from "lucide-react";
 import { formatCurrency, formatPercent } from "../../../../lib/utils";
 import {
@@ -25,15 +25,14 @@ import { usePortfolioAnalytics } from "../../hooks/use-portfolio-analytics";
  */
 const useChartData = (
   holdings: Holding[],
-  cedearVariations?: ReadonlyMap<string, PortfolioCedearVariation>,
 ) => {
   return useMemo(() => {
-    const { allocationData } = calculateAllocationData(holdings, cedearVariations);
-    const plData = calculatePlData(holdings, cedearVariations);
+    const { allocationData } = calculateAllocationData(holdings);
+    const plData = calculatePlData(holdings);
     const chartConfig = generateChartConfig(allocationData);
 
     return { allocationData, plData, chartConfig };
-  }, [holdings, cedearVariations]);
+  }, [holdings]);
 };
 
 /**
@@ -46,8 +45,6 @@ interface PortfolioChartsProps {
   portfolioHistory?: AssetHistorical[];
   /** Datos completos del dashboard para acceder a SPY y QQQ */
   portfolioData?: Record<string, AssetData>;
-  /** Latest validated USD CEDEAR quotes used to value portfolio positions. */
-  cedearVariations?: ReadonlyMap<string, PortfolioCedearVariation>;
 }
 
 /**
@@ -59,8 +56,8 @@ interface PortfolioChartsProps {
  * @param holdings - Holdings actuales del portfolio
  * @param portfolioHistory - Historial de rendimiento agregado (opcional)
  */
-export const PortfolioCharts = React.memo(function PortfolioCharts({ holdings, portfolioHistory, portfolioData, cedearVariations }: PortfolioChartsProps) {
-  const { allocationData, plData, chartConfig } = useChartData(holdings, cedearVariations);
+export const PortfolioCharts = React.memo(function PortfolioCharts({ holdings, portfolioHistory, portfolioData }: PortfolioChartsProps) {
+  const { allocationData, plData, chartConfig } = useChartData(holdings);
   const { data: analyticsData, isLoading: isAnalyticsLoading } = usePortfolioAnalytics();
   const sortedAllocation = useMemo(
     () => [...allocationData].sort((a, b) => b.value - a.value),

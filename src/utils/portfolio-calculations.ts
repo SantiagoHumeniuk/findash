@@ -1,6 +1,6 @@
 // src/utils/portfolio-calculations.ts
 
-import { Transaction, Holding, PortfolioCedearVariation } from '../types/portfolio';
+import { Transaction, Holding } from '../types/portfolio';
 import { AssetData } from '../types/dashboard';
 
 /**
@@ -91,7 +91,6 @@ export function calculateHoldings(
 export function calculateTotalPerformance(
   transactions: Transaction[],
   holdings: Holding[],
-  cedearVariations?: ReadonlyMap<string, PortfolioCedearVariation>,
 ) {
   let cash = 0;
   let contributedCapital = 0;
@@ -111,16 +110,6 @@ export function calculateTotalPerformance(
   }
 
   const currentValue = holdings.reduce((sum, h) => {
-    const variation = cedearVariations?.get(h.symbol);
-    if (
-      variation &&
-      variation.ratio > 0 &&
-      Number.isFinite(variation.ratio) &&
-      Number.isFinite(variation.usdPrice) &&
-      variation.usdPrice > 0
-    ) {
-      return sum + h.quantity * variation.usdPrice * variation.ratio;
-    }
     const currentPrice = h.assetData?.quote?.price ?? 0;
     return sum + (h.quantity * currentPrice);
   }, 0);

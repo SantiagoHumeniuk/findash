@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetData, AssetHistorical } from '../../../types/dashboard';
-import type { Holding, PortfolioCedearVariation } from '../../../types/portfolio';
+import type { Holding } from '../../../types/portfolio';
 import { buildPortfolioHistory, type LocalHistoryBySymbol } from './use-portfolio-history';
 import { calculatePerformanceMetrics } from '../../../utils/performance-metrics';
 
@@ -73,35 +73,15 @@ describe('buildPortfolioHistory', () => {
     expect(result.portfolioHistory).toHaveLength(2);
   });
 
-  it('uses USD CEDEAR history and the USD line value for portfolio reconstruction', () => {
-    const cedear = holding('NVDA', 100, [
+  it('reconstructs portfolio history from the underlying US stock prices', () => {
+    const stock = holding('NVDA', 100, [
       point('2024-01-05', 100),
       point('2024-01-12', 110),
-    ], {
-      kind: 'cedear',
-      cedearSymbol: 'NVDA',
-      cedearRatio: 10,
-    } as AssetData['localMarket']);
-    cedear.localMarketCostBasis = 1_000;
-    const usdVariation: PortfolioCedearVariation = {
-      cedearSymbol: 'NVDAD',
-      usdPrice: 2,
-      usdChangePercent: 0,
-      ratio: 10,
-    };
+    ]);
 
-    const result = buildPortfolioHistory(
-      [cedear],
-      {
-        NVDA: {
-          currency: 'USD',
-          history: [point('2024-01-05', 1), point('2024-01-12', 2)],
-        },
-      },
-      new Map([['NVDA', usdVariation]]),
-    );
+    const result = buildPortfolioHistory([stock]);
 
     expect(result.historyCoveragePercent).toBe(100);
-    expect(result.portfolioHistory.map(({ close }) => close)).toEqual([10, 20]);
+    expect(result.portfolioHistory.map(({ close }) => close)).toEqual([100, 110]);
   });
 });
