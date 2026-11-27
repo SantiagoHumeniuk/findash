@@ -153,6 +153,7 @@ describe('PortfolioView', () => {
       quantity: 0.1,
       totalCost: 0.8,
       avgPurchasePrice: 8,
+      localMarketCostBasis: 1_600,
       assetData,
       currentPrice: 10,
       marketValue: 1,

@@ -31,6 +31,7 @@ interface PreparedAssetRow {
     companyName: string;
     image: string;
     currentPrice: number | null;
+    underlyingChange: number | null;
     dayChange: number | null;
     dayPeriod: string;
     cedearSymbol: string | null;
@@ -51,6 +52,7 @@ interface PriceAnalysisTableProps {
 }
 
 type SortKey = 'symbol' | 'currentPrice' | 'dayChange' | 'monthChange' | 'yearChange' | 'stdDev' | 'sharpeRatio' | 'targetConsensus';
+type PriceView = 'underlying' | 'cedear';
 
 const sortOptions: { value: SortKey; label: string }[] = [
     { value: 'symbol', label: 'Activo' },
@@ -64,7 +66,15 @@ const sortOptions: { value: SortKey; label: string }[] = [
 ];
 
 // --- Helpers de Formato ---
-const formatCurrency = (v: number | null) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? `$${v.toFixed(2)}` : "—");
+const formatCurrency = (v: number | null, currency: 'USD' | 'ARS' = 'USD') => (
+    typeof v === "number" && Number.isFinite(v) && v > 0
+        ? new Intl.NumberFormat(currency === 'ARS' ? 'es-AR' : 'en-US', {
+            style: 'currency',
+            currency,
+            maximumFractionDigits: 2,
+        }).format(v)
+        : "—"
+);
 const formatNumber = (v: number | null) => (typeof v === "number" && Number.isFinite(v) ? v.toFixed(2) : "—");
 const formatPercent = (value: number | null) =>
     typeof value === 'number' && Number.isFinite(value)
@@ -85,6 +95,7 @@ const getReturnColor = (value: number | null) =>
 // --- Componente Principal ---
 export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ assets, dailyQuotes = [], dailyCedearQuotes = [] }: PriceAnalysisTableProps) {
     const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: "symbol", dir: "asc" });
+    const [priceView, setPriceView] = useState<PriceView>('underlying');
     const { theme } = useTheme();
     const marketSession = useUsMarketSession();
     const [buyModalInfo, setBuyModalInfo] = useState({ isOpen: false, ticker: null as string | null, price: null as number | null });
@@ -108,7 +119,8 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
             const marketQuote = dailyQuotesBySymbol.get(asset.profile.symbol);
             const movement = marketQuote ? getMarketMovement(marketQuote, marketSession.phase) : null;
             const cedearQuote = dailyCedearQuotesByUnderlying.get(asset.profile.symbol);
-            const latestPrice = movement?.price ?? asset.quote?.price ?? null;
+            const underlyingPrice = movement?.price ?? asset.quote?.price ?? null;
+            const underlyingChange = movement?.changePercent ?? asset.quote?.changePercentage ?? null;
 
             // 1. Calcular Retornos Diarios (Index 0 = Antiguo -> Index N = Nuevo)
             const returns: number[] = [];
@@ -126,9 +138,12 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                 symbol: asset.profile.symbol,
                 companyName: asset.profile.companyName,
                 image: asset.profile.image,
-                currentPrice: latestPrice,
-                dayChange: movement?.changePercent ?? asset.quote?.changePercentage ?? null,
-                dayPeriod: movement?.isExtended
+                currentPrice: priceView === 'cedear' ? cedearQuote?.price ?? null : underlyingPrice,
+                underlyingChange,
+                dayChange: priceView === 'cedear' ? cedearQuote?.changePercent ?? null : underlyingChange,
+                dayPeriod: priceView === 'cedear'
+                    ? 'Última rueda BYMA'
+                    : movement?.isExtended
                     ? marketSession.phase === 'pre-market' ? 'Pre-market' : 'Post-market'
                     : 'Última rueda',
                 cedearSymbol: cedearQuote?.cedearSymbol ?? null,
@@ -146,7 +161,7 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                 original: asset
             };
         });
-    }, [assets, dailyQuotesBySymbol, dailyCedearQuotesByUnderlying, marketSession.phase]);
+    }, [assets, dailyQuotesBySymbol, dailyCedearQuotesByUnderlying, marketSession.phase, priceView]);
 
     // Lógica de Ordenamiento
     const sortedAssets = useMemo(() => {
@@ -169,13 +184,17 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
         if (option) setSort(prev => ({ ...prev, key: option.value }));
     };
 
+    const handlePriceViewChange = (value: string) => {
+        if (value === 'underlying' || value === 'cedear') setPriceView(value);
+    };
+
     const handlePdfExport = () => {
         const title = "Análisis de Precios y Volatilidad";
-        const head = [['Activo', 'Precio', 'Var. USA', 'Var. CEDEAR', 'Var. Mensual', 'Var. Anual', 'Volatilidad', 'Ratio Sharpe', 'Precio Objetivo']];
+        const head = [['Activo', `Precio ${priceView === 'cedear' ? 'CEDEAR (ARS)' : 'acción (USD)'}`, 'Var. USA', 'Var. CEDEAR', 'Var. Mensual', 'Var. Anual', 'Volatilidad', 'Ratio Sharpe', 'Precio Objetivo']];
         const body = sortedAssets.map(asset => [
             asset.symbol,
-            formatCurrency(asset.currentPrice),
-            typeof asset.dayChange === 'number' ? `${asset.dayChange.toFixed(2)}%` : '',
+            formatCurrency(asset.currentPrice, priceView === 'cedear' ? 'ARS' : 'USD'),
+            typeof asset.underlyingChange === 'number' ? `${asset.underlyingChange.toFixed(2)}%` : '',
             typeof asset.cedearChange === 'number' ? `${asset.cedearChange.toFixed(2)}%` : '',
             typeof asset.monthChange === 'number' ? `${asset.monthChange.toFixed(2)}%` : '',
             typeof asset.yearChange === 'number' ? `${asset.yearChange.toFixed(2)}%` : '',
@@ -230,6 +249,20 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                         </div>
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                             <div className="flex items-center gap-2">
+                                <span className="hidden text-xs font-medium text-muted-foreground sm:inline">Vista</span>
+                                <Select
+                                    value={priceView}
+                                    onValueChange={handlePriceViewChange}
+                                    disabled={dailyCedearQuotes.length === 0}
+                                >
+                                    <SelectTrigger aria-label="Vista de cotización" className="h-9 w-full rounded-lg bg-background sm:w-[170px]">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="underlying">Acción USA</SelectItem>
+                                        <SelectItem value="cedear">CEDEAR (BYMA)</SelectItem>
+                                    </SelectContent>
+                                </Select>
                                 <span className="hidden text-xs font-medium text-muted-foreground sm:inline">Ordenar</span>
                                 <Select value={sort.key} onValueChange={handleSortChange}>
                                     <SelectTrigger aria-label="Ordenar activos por" className="h-9 w-full rounded-lg bg-background sm:w-[170px]">
@@ -276,13 +309,16 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                 <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
                         {sortedAssets.map(asset => {
-                            const metrics = [
-                                { label: 'Variación USA', value: formatPercent(asset.dayChange), className: getReturnColor(asset.dayChange), caption: asset.dayPeriod },
+                            const metrics: { label: string; value: string; className: string; caption?: string; isSelected?: boolean }[] = [
+                                { label: 'Variación USA', value: formatPercent(asset.underlyingChange), className: getReturnColor(asset.underlyingChange), caption: priceView === 'underlying' ? `${asset.dayPeriod} · Vista seleccionada` : asset.dayPeriod, isSelected: priceView === 'underlying' },
                                 ...(asset.cedearSymbol ? [{
                                     label: 'Variación CEDEAR',
                                     value: formatPercent(asset.cedearChange),
                                     className: getReturnColor(asset.cedearChange),
-                                    caption: `${asset.cedearSymbol} · BYMA`,
+                                    caption: priceView === 'cedear'
+                                        ? `${asset.cedearSymbol} · ${asset.dayPeriod} · Vista seleccionada`
+                                        : `${asset.cedearSymbol} · BYMA`,
+                                    isSelected: priceView === 'cedear',
                                 }] : []),
                                 { label: 'Cambio mensual', value: formatPercent(asset.monthChange), className: getReturnColor(asset.monthChange) },
                                 { label: 'Cambio anual', value: formatPercent(asset.yearChange), className: getReturnColor(asset.yearChange) },
@@ -320,16 +356,20 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                                                 </div>
                                             </Link>
                                             <div className="shrink-0 text-right">
-                                                <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">Cotización</p>
+                                                <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                                                    {priceView === 'cedear' ? 'Cotización CEDEAR · ARS' : 'Cotización USA · USD'}
+                                                </p>
                                                 <LiveValue value={asset.currentPrice}>
-                                                    <p className="mt-0.5 text-lg font-bold tabular-nums">{formatCurrency(asset.currentPrice)}</p>
+                                                    <p className="mt-0.5 text-lg font-bold tabular-nums">
+                                                        {formatCurrency(asset.currentPrice, priceView === 'cedear' ? 'ARS' : 'USD')}
+                                                    </p>
                                                 </LiveValue>
                                             </div>
                                         </div>
 
                                         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                                             {metrics.map(metric => (
-                                                <div key={metric.label} className="min-w-0 rounded-xl border border-border/60 bg-background/70 px-2.5 py-2">
+                                                <div key={metric.label} className={`min-w-0 rounded-xl border px-2.5 py-2 ${metric.isSelected ? 'border-primary/40 bg-primary/5' : 'border-border/60 bg-background/70'}`}>
                                                     <p className="truncate text-[10px] font-medium text-muted-foreground">{metric.label}</p>
                                                     <p className={`mt-1 truncate text-sm font-semibold tabular-nums ${metric.className}`}>
                                                         {metric.value}
@@ -348,7 +388,11 @@ export const PriceAnalysisTable = React.memo(function PriceAnalysisTable({ asset
                                                 size="sm"
                                                 className="h-8 gap-1.5 border-primary/20 px-3 hover:border-primary/40 hover:bg-primary/5"
                                                 aria-label={`Comprar ${asset.symbol}`}
-                                                onClick={() => setBuyModalInfo({ isOpen: true, ticker: asset.symbol, price: asset.currentPrice })}
+                                                onClick={() => setBuyModalInfo({
+                                                    isOpen: true,
+                                                    ticker: asset.symbol,
+                                                    price: asset.original.quote?.price ?? null,
+                                                })}
                                             >
                                                 <ShoppingCart className="h-3.5 w-3.5 text-primary" />
                                                 Comprar

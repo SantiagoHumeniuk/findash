@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { AssetData } from '../../../../types/dashboard';
 import { PriceAnalysisTable } from './price-analysis-table';
@@ -47,12 +47,12 @@ describe('PriceAnalysisTable', () => {
     );
 
     expect(screen.getByText('Variación USA')).toBeInTheDocument();
-    expect(screen.getByText('Pre-market')).toBeInTheDocument();
+    expect(screen.getByText(/Pre-market/)).toBeInTheDocument();
     expect(screen.getByText('+6.00%')).toBeInTheDocument();
     expect(screen.getByText('$105.00')).toBeInTheDocument();
   });
 
-  it('shows the local CEDEAR variation alongside the US underlying variation', () => {
+  it('shows both variations and switches the displayed price to the local CEDEAR', async () => {
     const asset = {
       profile: { symbol: 'AAPL', companyName: 'Apple', image: '', currency: 'USD' },
       quote: { symbol: 'AAPL', name: 'Apple', price: 100, change: 1, changePercentage: 1 },
@@ -80,5 +80,13 @@ describe('PriceAnalysisTable', () => {
     expect(screen.getByText('Variación CEDEAR')).toBeInTheDocument();
     expect(screen.getByText('+2.80%')).toBeInTheDocument();
     expect(screen.getByText('AAPLD · BYMA')).toBeInTheDocument();
+    expect(screen.getByText('Cotización USA · USD')).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Vista de cotización' }), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'CEDEAR (BYMA)' }));
+
+    expect(screen.getByText('Cotización CEDEAR · ARS')).toBeInTheDocument();
+    expect(screen.getByText(/18\.000,00/)).toBeInTheDocument();
+    expect(screen.getByText('AAPLD · Última rueda BYMA · Vista seleccionada')).toBeInTheDocument();
   });
 });

@@ -52,6 +52,69 @@ export function calculateCedearDailyMovement(
 }
 
 /**
+ * Resolves the latest local CEDEAR quote, falling back to the portfolio's cached quote.
+ */
+export function getPortfolioCedearVariation(
+  holding: Holding,
+  variations?: ReadonlyMap<string, PortfolioCedearVariation>,
+): PortfolioCedearVariation | undefined {
+  const cached = variations?.get(holding.symbol);
+  if (cached) return cached;
+
+  const localMarket = holding.assetData.localMarket;
+  if (
+    localMarket?.kind !== "cedear" ||
+    !localMarket.cedearSymbol ||
+    !localMarket.cedearRatio ||
+    localMarket.dailyChangePercent === undefined
+  ) return undefined;
+
+  return {
+    cedearSymbol: localMarket.cedearSymbol,
+    currentPrice: localMarket.arsPrice,
+    changePercent: localMarket.dailyChangePercent,
+    ccl: localMarket.ccl,
+    ratio: localMarket.cedearRatio,
+  };
+}
+
+/**
+ * Values a holding in USD, using its local CEDEAR quote and cost basis when available.
+ */
+export function calculateHoldingValuation(
+  holding: Holding,
+  variation = getPortfolioCedearVariation(holding),
+): {
+  currentPrice: number;
+  marketValue: number;
+  costBasis: number;
+  pl: number;
+  plPercent: number;
+} {
+  const localMarket = holding.assetData.localMarket;
+  const isCedear = localMarket?.kind === "cedear" && holding.localMarketCostBasis != null;
+  const ccl = variation?.ccl ?? localMarket?.ccl ?? 0;
+  const ratio = variation?.ratio ?? localMarket?.cedearRatio ?? 0;
+  const arsPrice = variation?.currentPrice ?? localMarket?.arsPrice ?? 0;
+  const currentPrice = isCedear && ccl > 0 && ratio > 0 && arsPrice > 0
+    ? arsPrice * ratio / ccl
+    : holding.assetData.quote?.price ?? 0;
+  const marketValue = holding.quantity * currentPrice;
+  const costBasis = isCedear && holding.localMarketCostBasis != null && ccl > 0
+    ? holding.localMarketCostBasis / ccl
+    : holding.totalCost;
+  const pl = marketValue - costBasis;
+
+  return {
+    currentPrice,
+    marketValue,
+    costBasis,
+    pl,
+    plPercent: costBasis > 0 ? (pl / costBasis) * 100 : 0,
+  };
+}
+
+/**
  * Calcula las métricas del portfolio
  */
 export function calculatePortfolioMetrics(
@@ -87,27 +150,16 @@ export function calculatePortfolioMetrics(
 
   for (const holding of holdings) {
     const assetData: AssetData | undefined = portfolioData[holding.symbol];
-
-    const currentPrice = assetData?.quote?.price ?? 0;
+    const holdingWithCurrentAsset = assetData ? { ...holding, assetData } : holding;
+    const variation = getPortfolioCedearVariation(holdingWithCurrentAsset, cedearVariations);
+    const valuation = calculateHoldingValuation(holdingWithCurrentAsset, variation);
+    const currentPrice = valuation.currentPrice;
     const dayChangePercent = assetData?.quote?.changePercentage ?? 0;
+    const marketValue = valuation.marketValue;
+    const plValue = valuation.pl;
+    const plPercent = valuation.plPercent;
 
-    const marketValue = holding.quantity * currentPrice;
-    const plValue = marketValue - holding.totalCost;
-    const plPercent = holding.totalCost > 0 ? (plValue / holding.totalCost) * 100 : 0;
-
-    if (assetData?.localMarket?.kind === "cedear") {
-      const localMarket = assetData.localMarket;
-      const variation = cedearVariations?.get(holding.symbol) ?? (
-        localMarket.cedearSymbol && localMarket.cedearRatio && localMarket.dailyChangePercent !== undefined
-          ? {
-            cedearSymbol: localMarket.cedearSymbol,
-            currentPrice: localMarket.arsPrice,
-            changePercent: localMarket.dailyChangePercent,
-            ccl: localMarket.ccl,
-            ratio: localMarket.cedearRatio,
-          }
-          : undefined
-      );
+    if (assetData?.localMarket?.kind === "cedear" && holding.localMarketCostBasis != null) {
       const dailyMovement = calculateCedearDailyMovement(holding.quantity, variation);
       if (dailyMovement.profitLoss !== null) dailyPL += dailyMovement.profitLoss;
     } else if (isFinite(currentPrice) && isFinite(dayChangePercent)) {
@@ -116,7 +168,7 @@ export function calculatePortfolioMetrics(
       dailyPL += holding.quantity * (currentPrice - previousDayPrice);
     }
 
-    totalInvested += holding.totalCost;
+    totalInvested += valuation.costBasis;
     currentValue += marketValue;
 
     // Beta Ponderado

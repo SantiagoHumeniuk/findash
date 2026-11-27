@@ -136,6 +136,7 @@ export function AddTransactionModal({ isOpen, onClose, ticker, currentPrice }: A
         symbol: transactionSymbol,
         quantity: finalQuantityInShares,
         purchase_price: finalPricePerShare,
+        ...(isCedears && ratio ? { local_purchase_price_ars: enteredPrice * ratio } : {}),
         purchase_date: dateString,
         transaction_type: 'buy',
         portfolio_id: portfolioId, // Enviamos el ID del portfolio seleccionado

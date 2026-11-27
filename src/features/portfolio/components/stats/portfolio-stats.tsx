@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { useCclRate } from '../../../../hooks/use-ccl-rate';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
-import { Holding, PortfolioContextType } from '../../../../types/portfolio';
+import { Holding, PortfolioContextType, Transaction } from '../../../../types/portfolio';
 import { AssetData } from '../../../../types/dashboard';
 import { formatCurrency, formatPercent } from '../../../../lib/utils';
-import { calculatePortfolioMetrics, formatNumber, getColorClass } from '../../lib/portfolio.utils';
+import { calculateHoldingValuation, calculatePortfolioMetrics, formatNumber, getColorClass, getPortfolioCedearVariation } from '../../lib/portfolio.utils';
 import { usePortfolioCedearVariations } from '../../hooks/use-portfolio-cedear-variations';
+import { calculateTotalPerformance } from '../../../../utils/portfolio-calculations';
 import { PerformanceMetrics } from '../../../../utils/performance-metrics';
 import {
   Calendar,
@@ -21,6 +22,7 @@ const formatSignedCurrency = (value: number) =>
 
 interface PortfolioStatsProps {
   holdings: Holding[];
+  transactions?: Transaction[];
   totalPerformance: PortfolioContextType['totalPerformance'];
   portfolioData: Record<string, AssetData>;
   avgHoldingDays?: number;
@@ -41,6 +43,7 @@ function MetricLine({ label, value, className = '' }: { label: string; value: Re
 
 export function PortfolioStats({
   holdings,
+  transactions,
   totalPerformance,
   portfolioData,
   avgHoldingDays,
@@ -55,6 +58,12 @@ export function PortfolioStats({
     const portfolioMetrics = calculatePortfolioMetrics(holdings, portfolioData, cedearVariations);
     return { ...portfolioMetrics, avgHoldingDays: avgHoldingDays ?? 0 };
   }, [holdings, portfolioData, avgHoldingDays, cedearVariations]);
+  const displayTotalPerformance = useMemo(
+    () => transactions
+      ? calculateTotalPerformance(transactions, holdings, ccl?.rate, cedearVariations)
+      : totalPerformance,
+    [transactions, holdings, ccl?.rate, cedearVariations, totalPerformance],
+  );
   const dailyPlPercent = metrics.currentValue > metrics.dailyPL
     ? (metrics.dailyPL / (metrics.currentValue - metrics.dailyPL)) * 100
     : 0;
@@ -63,28 +72,47 @@ export function PortfolioStats({
   const largestPosition = useMemo(() => {
     if (metrics.currentValue <= 0) return null;
     const largest = holdings.reduce<{ symbol: string; value: number } | null>((current, holding) => {
-      const price = portfolioData[holding.symbol]?.quote?.price ?? 0;
-      const value = holding.quantity * (Number.isFinite(price) ? price : 0);
+      const currentAsset = portfolioData[holding.symbol]
+        ? { ...holding, assetData: portfolioData[holding.symbol] }
+        : holding;
+      const valuation = calculateHoldingValuation(
+        currentAsset,
+        getPortfolioCedearVariation(currentAsset, cedearVariations),
+      );
+      const value = Number.isFinite(valuation.marketValue) ? valuation.marketValue : 0;
       return !current || value > current.value ? { symbol: holding.symbol, value } : current;
     }, null);
     return largest
       ? { symbol: largest.symbol, weight: (largest.value / metrics.currentValue) * 100 }
       : null;
-  }, [holdings, portfolioData, metrics.currentValue]);
+  }, [holdings, portfolioData, metrics.currentValue, cedearVariations]);
   const positivePositionPercent = useMemo(() => {
     let valuedPositions = 0;
     let positivePositions = 0;
 
     for (const holding of holdings) {
-      const currentPrice = portfolioData[holding.symbol]?.quote?.price;
-      if (typeof currentPrice !== 'number' || !Number.isFinite(currentPrice) || currentPrice <= 0) continue;
+      const currentAsset = portfolioData[holding.symbol]
+        ? { ...holding, assetData: portfolioData[holding.symbol] }
+        : holding;
+      const valuation = calculateHoldingValuation(
+        currentAsset,
+        getPortfolioCedearVariation(currentAsset, cedearVariations),
+      );
+      if (!Number.isFinite(valuation.currentPrice) || valuation.currentPrice <= 0) continue;
 
       valuedPositions += 1;
-      if (holding.quantity * currentPrice > holding.totalCost) positivePositions += 1;
+      if (valuation.pl > 0) positivePositions += 1;
     }
 
     return valuedPositions > 0 ? (positivePositions / valuedPositions) * 100 : null;
-  }, [holdings, portfolioData]);
+  }, [holdings, portfolioData, cedearVariations]);
+  const hasCedearWithoutLocalCostBasis = holdings.some((holding) =>
+    holding.assetData.localMarket?.kind === 'cedear' &&
+    holding.localMarketCostBasis == null,
+  ) || Boolean(transactions?.some((transaction) =>
+    portfolioData[transaction.symbol]?.localMarket?.kind === 'cedear' &&
+    transaction.local_purchase_price_ars == null,
+  ));
 
   return (
     <section aria-label="Resumen del portafolio" className="space-y-4">
@@ -144,11 +172,11 @@ export function PortfolioStats({
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex flex-wrap items-baseline gap-2">
-              <span className={`text-3xl font-bold tracking-tight ${getColorClass(totalPerformance.pl)}`}>
-                {formatSignedCurrency(totalPerformance.pl)}
+              <span className={`text-3xl font-bold tracking-tight ${getColorClass(displayTotalPerformance.pl)}`}>
+                {formatSignedCurrency(displayTotalPerformance.pl)}
               </span>
-              <span className={`rounded-full bg-muted px-2 py-1 text-xs font-semibold ${getColorClass(totalPerformance.pl)}`}>
-                {formatPercent(totalPerformance.percent)}
+              <span className={`rounded-full bg-muted px-2 py-1 text-xs font-semibold ${getColorClass(displayTotalPerformance.pl)}`}>
+                {formatPercent(displayTotalPerformance.percent)}
               </span>
             </div>
             <div className="space-y-2 border-t pt-3">
@@ -159,6 +187,12 @@ export function PortfolioStats({
           </CardContent>
         </Card>
       </div>
+
+      {hasCedearWithoutLocalCostBasis && (
+        <p role="status" className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground">
+          Algunas posiciones CEDEAR no tienen guardado su costo de compra local. Para corregir su rendimiento total, reimportá la cartera desde el broker y reemplazá las posiciones actuales.
+        </p>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Card>

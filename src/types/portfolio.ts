@@ -14,6 +14,8 @@ export interface Transaction {
     purchase_price: number;
     purchase_date: string; // Fecha en formato ISO string
     transaction_type: 'buy' | 'sell';
+    /** ARS price per equivalent underlying share for local CEDEAR trades. */
+    local_purchase_price_ars?: number | null;
 }
 
 /**
@@ -36,6 +38,8 @@ export interface Holding {
     totalCost: number;
     avgPurchasePrice: number;
     assetData: AssetData;
+    /** Complete CEDEAR cost basis in ARS per equivalent underlying share, when available. */
+    localMarketCostBasis?: number | null;
 }
 
 export interface PortfolioCedearVariation {

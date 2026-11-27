@@ -4,6 +4,7 @@ import { BuyAssetDialog } from '../components/modals/buy-asset-dialog';
 import { useState, useMemo, useCallback } from 'react';
 import { usePortfolio } from '../../../hooks/use-portfolio';
 import { usePortfolioHistory } from '../hooks/use-portfolio-history';
+import { usePortfolioCedearVariations } from '../hooks/use-portfolio-cedear-variations';
 import { motion } from 'framer-motion';
 import { LayoutDashboard, FileDown } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,15 +12,19 @@ import { useTheme } from '../../../components/ui/theme-provider';
 import { exportPortfolioToPdf } from '../../../utils/export-pdf';
 import { Button } from '../../../components/ui/button';
 import { usePlanFeature } from '../../../hooks/use-plan-feature';
+import { useCclRate } from '../../../hooks/use-ccl-rate';
 import { UpgradeModal } from '../../../components/shared/upgrade-modal';
 import { HoldingWithMetrics, AddModalInfo } from '../../../types/portfolio';
 import { formatCurrency, formatPercent } from '../../../lib/utils';
 import {
   calculateAllocationData,
   calculateDailyPlPercent,
+  calculateHoldingValuation,
   calculatePlData,
   calculatePortfolioMetrics,
+  getPortfolioCedearVariation,
 } from '../lib/portfolio.utils';
+import { calculateTotalPerformance } from '../../../utils/portfolio-calculations';
 import { usePortfolioAnalytics } from '../hooks/use-portfolio-analytics';
 import {
   PortfolioStats,
@@ -38,7 +43,9 @@ import { ErrorScreen } from '../../../components/ui/error-screen';
 // import { PerformanceBenchmarks } from '../components/analysis/performance-benchmarks';
 
 function PortfolioPageContent() {
-  const { holdings, transactions, totalPerformance, loading, error, refreshPortfolio, deleteAsset, portfolioData } = usePortfolio();
+  const { holdings, transactions, loading, error, refreshPortfolio, deleteAsset, portfolioData } = usePortfolio();
+  const { data: cclQuote } = useCclRate();
+  const { variations: cedearVariations } = usePortfolioCedearVariations(holdings);
   const {
     metrics: historicalMetrics,
     portfolioHistory,
@@ -76,10 +83,13 @@ function PortfolioPageContent() {
   const holdingsWithMetrics = useMemo(() => {
     if (loading || !holdings) return [];
     return holdings.map((h) => {
-      const currentPrice = portfolioData[h.symbol]?.quote?.price ?? 0;
-      const marketValue = h.quantity * currentPrice;
-      const pl = marketValue - h.totalCost;
-      const plPercent = h.totalCost > 0 ? (pl / h.totalCost) * 100 : 0;
+      const currentHolding = portfolioData[h.symbol]
+        ? { ...h, assetData: portfolioData[h.symbol] }
+        : h;
+      const valuation = calculateHoldingValuation(
+        currentHolding,
+        getPortfolioCedearVariation(currentHolding, cedearVariations),
+      );
 
       // Calcular días de tenencia
       const firstPurchase = transactions
@@ -89,9 +99,22 @@ function PortfolioPageContent() {
       const firstDate = firstPurchase ? new Date(firstPurchase.purchase_date) : new Date();
       const holdingDays = Math.floor((Date.now() - firstDate.getTime()) / (1000 * 60 * 60 * 24));
 
-      return { ...h, currentPrice, marketValue, pl, plPercent, holdingDays };
+      return {
+        ...currentHolding,
+        avgPurchasePrice: h.quantity > 0 ? valuation.costBasis / h.quantity : 0,
+        currentPrice: valuation.currentPrice,
+        marketValue: valuation.marketValue,
+        pl: valuation.pl,
+        plPercent: valuation.plPercent,
+        holdingDays,
+      };
     });
-  }, [holdings, portfolioData, loading, transactions]);
+  }, [holdings, portfolioData, loading, transactions, cedearVariations]);
+
+  const currentTotalPerformance = useMemo(
+    () => calculateTotalPerformance(transactions, holdings, cclQuote?.rate, cedearVariations),
+    [transactions, holdings, cclQuote?.rate, cedearVariations],
+  );
 
   const avgHoldingDays = useMemo(() => {
     if (holdingsWithMetrics.length === 0) return 0;
@@ -104,10 +127,12 @@ function PortfolioPageContent() {
 
     setExportingPdf(true);
     try {
-      const totalInvestment = holdings.reduce((sum, h) => sum + h.totalCost, 0);
+      const totalInvestment = holdingsWithMetrics.reduce((sum, holding) =>
+        sum + holding.avgPurchasePrice * holding.quantity, 0,
+      );
       const currentValue = holdingsWithMetrics.reduce((sum, h) => sum + h.marketValue, 0);
       const totalQuantity = holdings.reduce((sum, h) => sum + h.quantity, 0);
-      const portfolioMetrics = calculatePortfolioMetrics(holdings, portfolioData);
+      const portfolioMetrics = calculatePortfolioMetrics(holdings, portfolioData, cedearVariations);
       const portfolioDailyReturn = calculateDailyPlPercent(portfolioMetrics.currentValue, portfolioMetrics.dailyPL);
       const allocation = calculateAllocationData(holdings).allocationData;
       const assetReturns = calculatePlData(holdings);
@@ -116,8 +141,8 @@ function PortfolioPageContent() {
         { label: 'G/P de posiciones', value: formatCurrency(portfolioMetrics.currentPL) },
         { label: 'Rendimiento actual', value: formatPercent(portfolioMetrics.currentPLPercent) },
         { label: 'G/P del día', value: `${formatCurrency(portfolioMetrics.dailyPL)} (${formatPercent(portfolioDailyReturn)})` },
-        { label: 'G/P histórico total', value: formatCurrency(totalPerformance.pl) },
-        { label: 'Rendimiento histórico total', value: formatPercent(totalPerformance.percent) },
+        { label: 'G/P histórico total', value: formatCurrency(currentTotalPerformance.pl) },
+        { label: 'Rendimiento histórico total', value: formatPercent(currentTotalPerformance.percent) },
         { label: 'Costo total invertido', value: formatCurrency(portfolioMetrics.totalInvested) },
         { label: 'Permanencia promedio', value: `${Math.round(avgHoldingDays)} días` },
         { label: 'Cobertura histórica del portafolio', value: formatPercent(historyCoveragePercent) },
@@ -211,8 +236,8 @@ function PortfolioPageContent() {
         stats: {
           totalInvestment,
           currentValue,
-          totalGainLoss: totalPerformance.pl,
-          totalGainLossPercentage: totalPerformance.percent,
+          totalGainLoss: currentTotalPerformance.pl,
+          totalGainLossPercentage: currentTotalPerformance.percent,
           averageBuyPrice: totalQuantity > 0 ? totalInvestment / totalQuantity : 0,
         },
         theme,
@@ -278,7 +303,8 @@ function PortfolioPageContent() {
 
         <PortfolioStats
           holdings={holdings}
-          totalPerformance={totalPerformance}
+          transactions={transactions}
+          totalPerformance={currentTotalPerformance}
           portfolioData={portfolioData}
           avgHoldingDays={avgHoldingDays}
           historicalMetrics={historicalMetrics}

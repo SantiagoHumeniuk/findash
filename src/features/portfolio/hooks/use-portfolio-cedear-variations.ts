@@ -12,7 +12,9 @@ export function usePortfolioCedearVariations(holdings: Holding[]) {
   const { data: cclQuote } = useCclRate();
   const requests = useMemo<IolMarketDataRequest[]>(() => {
     const requestsBySymbol = new Map<string, IolMarketDataRequest>();
-    for (const { assetData } of holdings) {
+    for (const holding of holdings) {
+      if (holding.localMarketCostBasis == null) continue;
+      const { assetData } = holding;
       const localMarket = assetData.localMarket;
       if (localMarket?.kind !== 'cedear' || !localMarket.cedearSymbol) continue;
       requestsBySymbol.set(localMarket.cedearSymbol, {
@@ -36,6 +38,7 @@ export function usePortfolioCedearVariations(holdings: Holding[]) {
     ));
 
     return new Map<string, PortfolioCedearVariation>(holdings.flatMap((holding) => {
+      if (holding.localMarketCostBasis == null) return [];
       const localMarket = holding.assetData.localMarket;
       if (
         localMarket?.kind !== 'cedear' ||

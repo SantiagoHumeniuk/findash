@@ -129,7 +129,7 @@ export const PortfolioView = React.memo(function PortfolioView({ holdings, trans
     [holdings],
   );
   const totalInvested = useMemo(
-    () => holdings.reduce((sum, holding) => sum + holding.totalCost, 0),
+    () => holdings.reduce((sum, holding) => sum + holding.avgPurchasePrice * holding.quantity, 0),
     [holdings],
   );
   const totalPl = totalMarketValue - totalInvested;
