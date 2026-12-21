@@ -8,6 +8,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../../../hooks/use-auth';
 import { Button } from '../../../../components/ui/button';
 import { CreateAlertDialog } from '../../../alerts/components/create-alert-dialog';
+import { Badge } from '../../../../components/ui/badge';
+import { getCedearMetadata } from '../../../../data/cedears';
 
 /**
  * Props para el componente AssetHeader.
@@ -24,6 +26,7 @@ interface AssetHeaderProps {
 export function AssetHeader({ asset }: AssetHeaderProps) {
   const { profile } = asset;
   const { user } = useAuth();
+  const cedear = getCedearMetadata(profile.symbol);
 
   return (
     <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 items-start">
@@ -43,6 +46,11 @@ export function AssetHeader({ asset }: AssetHeaderProps) {
             <p className="text-base sm:text-lg md:text-xl text-muted-foreground">
               {profile.exchangeFullName}
             </p>
+            {cedear && (
+              <Badge variant="outline" className="mt-2 border-primary/30 bg-primary/5">
+                CEDEAR (Ratio {cedear.ratio}:1)
+              </Badge>
+            )}
           </div>
           {!user ? (
             <Button asChild size="sm" className="shrink-0"><Link to="/register">Crear cuenta gratis</Link></Button>

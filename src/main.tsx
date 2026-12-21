@@ -24,6 +24,7 @@ import { PortfolioSkeleton } from './features/portfolio/components/skeleton/port
 import { AssetDetailSkeleton } from './features/asset-detail/components/skeleton/asset-detail-skeleton.tsx';
 import { SuspenseFallback } from './components/suspense';
 import { ErrorBoundary } from './components/error-boundary';
+import { MarketingLayout } from './components/layouts/marketing-layout';
 
 // Importación de los guardianes de rutas
 import { ProtectedRoute } from './features/auth/components/protected-route.tsx';
@@ -38,6 +39,7 @@ const ResetPasswordPage = React.lazy(() => import('./features/auth/pages/reset-p
 const InfoPage = React.lazy(() => import('./features/info/pages/info-page.tsx'));
 const NotFoundPage = React.lazy(() => import('./features/not-found/pages/not-found-page.tsx'));
 const ScreenerPage = React.lazy(() => import('./features/screener/pages/screener-page.tsx'));
+const MarketMapPage = React.lazy(() => import('./features/screener/pages/market-map-page.tsx'));
 const CedearsPage = React.lazy(() => import('./features/screener/pages/cedears-page.tsx'));
 const AlertsPage = React.lazy(() => import('./features/alerts/pages/alerts-page.tsx'));
 const UnsubscribePage = React.lazy(() => import('./features/alerts/pages/unsubscribe-page.tsx'));
@@ -65,13 +67,21 @@ const MyBlogsPage = React.lazy(() => import('./features/blog/pages/my-blogs-page
 const BookmarkedBlogsPage = React.lazy(() => import('./features/blog/pages/bookmarked-blogs-page.tsx'));
 const ContactPage = React.lazy(() => import('./features/contact/pages/contact-page.tsx'));
 const PlansPage = React.lazy(() => import('./features/plans/pages/plans-page.tsx'));
+const LegalPage = React.lazy(() => import('./features/info/pages/legal-page.tsx'));
 
 const router = createBrowserRouter([
+    {
+        element: <MarketingLayout />,
+        children: [
+            { index: true, element: <Suspense fallback={<PageSkeleton />}><InfoPage /></Suspense> },
+            { path: "terminos", element: <Suspense fallback={<PageSkeleton />}><LegalPage title="Términos y condiciones" document="terms" /></Suspense> },
+            { path: "privacidad", element: <Suspense fallback={<PageSkeleton />}><LegalPage title="Política de privacidad" document="privacy" /></Suspense> },
+        ],
+    },
     {
         element: <App />,
         children: [
             // --- Ruta Pública General ---
-            { index: true, element: <Suspense fallback={<PageSkeleton />}><InfoPage /></Suspense> },
             // Público para atraer visitantes desde buscadores.
             {
                 path: "asset/:symbol",
@@ -89,6 +99,16 @@ const router = createBrowserRouter([
                     <ErrorBoundary level="feature" featureName="Screener">
                         <Suspense fallback={<SuspenseFallback type="page" message="Cargando screener..." />}>
                             <ScreenerPage />
+                        </Suspense>
+                    </ErrorBoundary>
+                )
+            },
+            {
+                path: "market-map",
+                element: (
+                    <ErrorBoundary level="feature" featureName="Market Map">
+                        <Suspense fallback={<SuspenseFallback type="page" message="Cargando mapa del mercado..." />}>
+                            <MarketMapPage />
                         </Suspense>
                     </ErrorBoundary>
                 )
@@ -133,7 +153,7 @@ const router = createBrowserRouter([
                     </ErrorBoundary>
                 )
             },
-            { path: "market-movers", element: <Navigate to="/screener?tab=map" replace /> },
+            { path: "market-movers", element: <Navigate to="/market-map" replace /> },
             { path: "baja", element: <Suspense fallback={<PageSkeleton />}><UnsubscribePage /></Suspense> },
             { path: "contact", element: <Suspense fallback={<PageSkeleton />}><ContactPage /></Suspense> },
             { path: "plans", element: <Suspense fallback={<PageSkeleton />}><PlansPage /></Suspense> },

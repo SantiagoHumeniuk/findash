@@ -1,6 +1,6 @@
 // src/features/dashboard/components/analysis/correlation-matrix.tsx
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { AssetData } from "../../../../types/dashboard";
 import { correlation } from "../../../../utils/math";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../../components/ui/card";
@@ -14,6 +14,8 @@ import { toast } from "sonner";
 import { indicatorConfig } from "../../../../utils/financial";
 import { useTheme } from "../../../../components/ui/theme-provider";
 import { usePlanFeature } from "../../../../hooks/use-plan-feature";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../../../components/ui/select";
+import { getCorrelationCellColors } from "../../lib/correlation-colors";
 
 // --- Props del Componente ---
 interface CorrelationMatrixProps {
@@ -23,13 +25,20 @@ interface CorrelationMatrixProps {
 // --- Helper: Convertir Historial OHLCV a Retornos Diarios alineados ---
 function alignAndCalculateReturns(
     historyA: { date: string; close: number }[],
-    historyB: { date: string; close: number }[]
+    historyB: { date: string; close: number }[],
+    cutoffDate?: Date,
 ): { returnsA: number[], returnsB: number[] } | null {
     if (!historyA || !historyB || historyA.length < 2 || historyB.length < 2) return null;
 
+    const inWindow = (date: string) => {
+        if (!cutoffDate) return true;
+        const parsed = new Date(date);
+        return Number.isFinite(parsed.getTime()) && parsed >= cutoffDate;
+    };
+
     // Crear mapas para acceso rápido por fecha (YYYY-MM-DD)
-    const mapA = new Map(historyA.map(h => [h.date.split('T')[0], h.close]));
-    const mapB = new Map(historyB.map(h => [h.date.split('T')[0], h.close]));
+    const mapA = new Map(historyA.filter(h => inWindow(h.date)).map(h => [h.date.split('T')[0], h.close]));
+    const mapB = new Map(historyB.filter(h => inWindow(h.date)).map(h => [h.date.split('T')[0], h.close]));
 
     // Encontrar fechas comunes
     const commonDates = historyA
@@ -63,45 +72,23 @@ function alignAndCalculateReturns(
 }
 
 // --- Lógica de Estilo para Celdas ---
-const getCellStyle = (value: number | null): React.CSSProperties => {
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-        return {
-            backgroundColor: "var(--muted)",
-            color: "var(--muted-foreground)",
-        };
-    }
-
-    // Clampear el valor entre 0 y 1
-    const v = Math.min(1, Math.max(0, value));
-
-    // Rojo (0, 100%, 50%) -> Amarillo (60, 100%, 50%) -> Verde (120, 100%, 40%)
-    let hue: number;
-    if (v <= 0.5) {
-        // De rojo (0) a amarillo (60)
-        hue = 0 + (v / 0.5) * 60;
-    } else {
-        // De amarillo (60) a verde (120)
-        hue = 60 + ((v - 0.5) / 0.5) * 60;
-    }
-
-    const saturation = 90;
-    const lightness = 55; // Un poco más claro para ser legible con texto oscuro
-
-    return {
-        backgroundColor: `hsl(${hue}, ${saturation}%, ${lightness}%)`,
-        color: `hsl(${hue}, 100%, 15%)`, // Texto oscuro para contraste
-        fontWeight: 'bold'
-    };
-};
-
 // --- Componente Principal ---
 export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets }: CorrelationMatrixProps) {
     const { theme } = useTheme();
     const { hasAccess: canExportPdf, upgradeMessage } = usePlanFeature('exportPdf');
+    const [mobileSymbol, setMobileSymbol] = useState(assets[0]?.profile.symbol ?? "");
+    const [period, setPeriod] = useState<'1M' | '3M' | '6M' | '1A' | '3A'>('1A');
 
     const correlationMatrix = useMemo(() => {
         const matrix: (number | null)[][] = [];
         if (assets.length < 2) return [];
+        const latestTimestamp = Math.max(...assets.flatMap(asset =>
+            asset.historicalReturns.map(point => new Date(point.date).getTime()).filter(Number.isFinite)
+        ));
+        const periodDays: Record<typeof period, number> = { '1M': 30, '3M': 92, '6M': 183, '1A': 365, '3A': 1095 };
+        const cutoffDate = Number.isFinite(latestTimestamp)
+            ? new Date(latestTimestamp - periodDays[period] * 24 * 60 * 60 * 1000)
+            : undefined;
 
         for (let i = 0; i < assets.length; i++) {
             matrix[i] = [];
@@ -112,7 +99,8 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
                     // Calcular solo el triángulo superior y espejar para optimizar
                     const aligned = alignAndCalculateReturns(
                         assets[i].historicalReturns,
-                        assets[j].historicalReturns
+                        assets[j].historicalReturns,
+                        cutoffDate,
                     );
 
                     if (aligned && aligned.returnsA.length > 10) { // Mínimo 10 puntos en común
@@ -127,7 +115,24 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
             }
         }
         return matrix;
-    }, [assets]);
+    }, [assets, period]);
+    const correlationInsights = useMemo(() => {
+        const pairs: { a: string; b: string; value: number }[] = [];
+        for (let i = 0; i < assets.length; i++) {
+            for (let j = i + 1; j < assets.length; j++) {
+                const value = correlationMatrix[i]?.[j];
+                if (typeof value === 'number' && Number.isFinite(value)) {
+                    pairs.push({ a: assets[i].profile.symbol, b: assets[j].profile.symbol, value });
+                }
+            }
+        }
+        if (pairs.length === 0) return null;
+        const concentration = pairs.reduce((highest, pair) => pair.value > highest.value ? pair : highest, pairs[0]);
+        const diversification = pairs.reduce((lowest, pair) => pair.value < lowest.value ? pair : lowest, pairs[0]);
+        return { concentration, diversification };
+    }, [assets, correlationMatrix]);
+    const selectedMobileIndex = Math.max(0, assets.findIndex(asset => asset.profile.symbol === mobileSymbol));
+    const selectedMobileAsset = assets[selectedMobileIndex];
 
     const handlePdfExport = () => {
         const title = "Matriz de Correlación";
@@ -139,7 +144,7 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
             rowAsset.profile.symbol,
             ...assets.map((_, j) => {
                 const value = correlationMatrix[i]?.[j];
-                return typeof value === 'number' ? value.toFixed(2) : '';
+                return typeof value === 'number' ? value.toFixed(2) : 'N/D';
             })
         ]);
 
@@ -182,7 +187,7 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
                         <div>
                             <CardTitle className="text-lg sm:text-xl">Matriz de Correlación</CardTitle>
                             <CardDescription className="text-xs sm:text-sm">
-                                Cómo se mueven los precios entre sí (1: juntos, -1: opuestos).
+                                Pearson sobre retornos diarios porcentuales. Una correlación positiva alta puede indicar concentración, no una señal positiva de rendimiento.
                             </CardDescription>
                         </div>
                     </div>
@@ -216,7 +221,68 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
                 </div>
             </CardHeader>
             <CardContent className="p-4 sm:p-6">
-                <div className="overflow-x-auto border rounded-lg -mx-4 sm:mx-0">
+                <div className="mb-4 flex items-center gap-3">
+                    <span className="text-xs font-medium text-muted-foreground">Período</span>
+                    <Select value={period} onValueChange={(value) => setPeriod(value as typeof period)}>
+                        <SelectTrigger aria-label="Período de correlación" className="h-9 w-[92px]">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {(['1M', '3M', '6M', '1A', '3A'] as const).map((option) => (
+                                <SelectItem key={option} value={option}>{option}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+                {correlationInsights && (
+                    <div className="mb-4 grid gap-2 sm:grid-cols-2">
+                        <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs">
+                            Mayor riesgo de concentración: <strong>{correlationInsights.concentration.a} / {correlationInsights.concentration.b}</strong> (r = {correlationInsights.concentration.value.toFixed(2)})
+                        </div>
+                        <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-xs">
+                            Mejor diversificación: <strong>{correlationInsights.diversification.a} / {correlationInsights.diversification.b}</strong> (r = {correlationInsights.diversification.value.toFixed(2)})
+                        </div>
+                    </div>
+                )}
+                <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+                    <span className="font-medium">Escala:</span>
+                    <span>Negativa</span>
+                    <div className="h-2 w-24 rounded-full bg-gradient-to-r from-cyan-500 via-slate-400 to-amber-500" aria-hidden="true" />
+                    <span>Positiva alta</span>
+                </div>
+                <div className="space-y-3 sm:hidden">
+                    <Select value={selectedMobileAsset?.profile.symbol ?? ""} onValueChange={setMobileSymbol}>
+                        <SelectTrigger aria-label="Activo para consultar correlaciones" className="h-11 w-full">
+                            <SelectValue placeholder="Elegí un activo" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {assets.map(asset => (
+                                <SelectItem key={asset.profile.symbol} value={asset.profile.symbol}>{asset.profile.symbol}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <div className="space-y-2">
+                        {assets.map((asset, index) => {
+                            if (index === selectedMobileIndex) return null;
+                            const value = correlationMatrix[selectedMobileIndex]?.[index] ?? null;
+                            return (
+                                <div
+                                    key={asset.profile.symbol}
+                                    className="flex min-h-14 items-center justify-between gap-3 rounded-lg border px-3 py-2"
+                                    style={getCorrelationCellColors(value)}
+                                >
+                                    <span className="min-w-0 break-words text-sm font-medium">
+                                        {selectedMobileAsset?.profile.symbol} vs {asset.profile.symbol}
+                                    </span>
+                                    <span className="shrink-0 text-sm font-bold">
+                                        {typeof value === 'number' ? value.toFixed(2) : 'Sin datos'}
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+                <div className="hidden overflow-x-auto border rounded-lg -mx-4 sm:mx-0 sm:block">
                     <Table className="min-w-full">
                         <TableHeader className="bg-muted/50">
                             <TableRow>
@@ -239,15 +305,20 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
                                                         <TooltipTrigger asChild>
                                                             <div
                                                                 className="w-full h-10 flex items-center justify-center rounded-md text-sm transition-colors hover:opacity-80 cursor-default"
-                                                                style={getCellStyle(value)}
+                                                                style={getCorrelationCellColors(value ?? null)}
                                                             >
-                                                                {typeof value === 'number' ? value.toFixed(2) : ''}
+                                                                {typeof value === 'number' ? value.toFixed(2) : '—'}
                                                             </div>
                                                         </TooltipTrigger>
                                                         <TooltipContent>
-                                                            <p className="font-semibold mb-1">{value != null ? `Correlación: ${value.toFixed(3)}` : ''}</p>
+                                                            <p className="font-semibold mb-1">
+                                                                {i === j
+                                                                    ? 'Correlación del activo consigo mismo: 1.000'
+                                                                    : value != null ? `Correlación: ${value.toFixed(3)}` : 'Sin datos suficientes'}
+                                                            </p>
                                                             <p className="text-xs text-muted-foreground">
                                                                 {rowAsset.profile.symbol} vs {colAsset.profile.symbol}
+                                                                {(value === null || value === undefined) && ' · Se necesitan al menos 10 retornos diarios coincidentes.'}
                                                             </p>
                                                         </TooltipContent>
                                                     </Tooltip>

@@ -47,6 +47,8 @@ describe('buildLocalAsset', () => {
       .toBeCloseTo(13_000 * bymaCedearRatios.NVDA / 1500);
     expect(buildCedearUnderlyingAsset('GOOGL', cedearMarket, 1500, bymaCedearRatios)!.localMarket?.arsPrice)
       .toBe(4_700);
+    expect(buildCedearUnderlyingAsset('NVDA', cedearMarket, 1500, bymaCedearRatios)!.localMarket)
+      .toMatchObject({ cedearSymbol: 'NVDA', dailyChangePercent: 1 });
   });
 
   it('uses the BYMA price while retaining the Yahoo company logo', () => {

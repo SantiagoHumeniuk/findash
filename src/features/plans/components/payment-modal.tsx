@@ -54,8 +54,8 @@ export function PaymentModal({ isOpen, onClose, plan, onSuccess }: PaymentModalP
 
   const planName = plan === 'plus' ? 'Plus' : 'Premium';
   const planPrice = plan === 'plus'
-    ? (config.payment?.pricing?.plus ?? 15000)
-    : (config.payment?.pricing?.premium ?? 25000);
+    ? (config.payment?.pricing?.plus ?? 5000)
+    : (config.payment?.pricing?.premium ?? 10000);
   const paymentLink = plan === 'plus'
     ? (config.payment?.links?.plus ?? 'https://mpago.la/2wrJ9MD')
     : (config.payment?.links?.premium ?? 'https://mpago.la/2U7wTKi');
@@ -207,7 +207,7 @@ export function PaymentModal({ isOpen, onClose, plan, onSuccess }: PaymentModalP
               <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
                   <span className="text-xs font-medium text-muted-foreground">Destinatario del pago</span>
-                  <p className="text-base font-bold text-foreground">Findash {planName}</p>
+                  <p className="text-base font-bold text-foreground">FinDash {planName}</p>
                   <p className="text-xs text-muted-foreground">
                     ${planPrice.toLocaleString('es-AR')} ARS · pago mediante Mercado Pago
                   </p>

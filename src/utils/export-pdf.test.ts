@@ -157,7 +157,7 @@ describe('exportPortfolioToPdf', () => {
     expect(autoTableMock.mock.calls[1][1].body[1][3]).toContain('$');
     expect(savedFileNames[0]).toMatch(/^Portafolio_Mi_Portafolio_\d{4}-\d{2}-\d{2}\.pdf$/);
     expect(watermarkImages.length).toBeGreaterThanOrEqual(2);
-    expect(pdfTexts).toContain('Findash');
+    expect(pdfTexts).toContain('FinDash');
   });
 
   it('exports all supplied metrics and draws line, allocation, and per-asset charts', async () => {
@@ -267,6 +267,6 @@ describe('exportToPdf', () => {
     };
     expect(renderedCell.styles?.textColor).toEqual([22, 163, 74]);
     expect(watermarkImages).toHaveLength(1);
-    expect(pdfTexts).toContain('Findash');
+    expect(pdfTexts).toContain('FinDash');
   });
 });

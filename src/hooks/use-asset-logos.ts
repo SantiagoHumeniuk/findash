@@ -12,6 +12,7 @@ export function useAssetLogos(symbols: readonly string[]): Record<string, string
   const { data } = useQuery({
     queryKey: ['asset-logos', key],
     queryFn: () => fetchYahooLogos(key),
+    placeholderData: (previousData) => previousData,
     enabled: key.length > 0,
     staleTime: 24 * 60 * 60 * 1000,
     gcTime: 24 * 60 * 60 * 1000,

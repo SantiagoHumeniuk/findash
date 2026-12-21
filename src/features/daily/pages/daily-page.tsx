@@ -1,7 +1,5 @@
-// src/features/daily/pages/daily-page.tsx
-
 import { useMemo } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   ArrowDownRight,
@@ -21,15 +19,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { LiveValue } from '../../../components/ui/live-value';
 import { PageHeader } from '../../../components/ui/page-header';
 import { Skeleton } from '../../../components/ui/skeleton';
+import { UsMarketStatus } from '../../../components/ui/us-market-status';
 import { useAuth } from '../../../hooks/use-auth';
 import { useConfig } from '../../../hooks/use-config';
-import { useDashboard } from '../../../hooks/use-dashboard';
 import { usePortfolio } from '../../../hooks/use-portfolio';
-import { useWatchlist } from '../../../hooks/use-watchlist';
-import { fetchTickerData } from '../../../services/api/asset-api';
+import { useCclRate } from '../../../hooks/use-ccl-rate';
+import { useUsMarketSession } from '../../../hooks/use-us-market-session';
+import { PortfolioSelector } from '../../portfolio/components/portfolio-selector';
 import { fetchStockNews } from '../../../services/api/news-api';
 import { fetchYahooEconomicCalendar, fetchYahooMarketQuotes } from '../../../services/api/yahoo-finance-api';
-import type { AssetData } from '../../../types/dashboard';
+import { isLocalPortfolioSymbol } from '../../portfolio/lib/local-assets';
 import {
   type AgendaEvent,
   type BriefNewsItem,
@@ -39,10 +38,8 @@ import {
   buildPortfolioSummary,
   buildUnifiedTotal,
 } from '../lib/daily-brief';
-import { useCclRate } from '../../../hooks/use-ccl-rate';
+import { getMarketMovement } from '../../../lib/us-market-session';
 
-/** Upper bound of extra assets to load, since each one can use the plan's daily queries. */
-const MAX_FOLLOWED_ASSETS = 12;
 const MARKET_SYMBOLS = ['SPY', 'QQQ', 'DIA', 'IWM'];
 const MARKET_NAMES: Record<string, string> = { SPY: 'S&P 500', QQQ: 'Nasdaq 100', DIA: 'Dow Jones', IWM: 'Russell 2000' };
 
@@ -97,52 +94,46 @@ function SectionSkeleton({ rows = 4 }: { rows?: number }) {
 }
 
 /**
- * Daily summary of what matters for the user's own assets: today's result,
- * biggest moves, upcoming dates and analyst or insider activity.
+ * Daily summary of the selected portfolio: today's result, biggest moves,
+ * upcoming dates and analyst or insider activity.
  */
 export default function DailyPage() {
-  const { user, profile } = useAuth();
+  const { profile } = useAuth();
   const config = useConfig();
-  const { holdings, loading: portfolioLoading } = usePortfolio();
-  const { data: watchlist = [], isLoading: watchlistLoading } = useWatchlist();
-  const { selectedTickers, tickersRestored } = useDashboard();
+  const { holdings, loading: portfolioLoading, currentPortfolio } = usePortfolio();
+  const marketSession = useUsMarketSession();
 
-  const heldSymbols = useMemo(() => new Set(holdings.map((holding) => holding.symbol)), [holdings]);
-  const followedSymbols = useMemo(
-    () => [...new Set([...watchlist.map((item) => item.symbol), ...selectedTickers])]
-      .filter((symbol) => !heldSymbols.has(symbol))
-      .slice(0, MAX_FOLLOWED_ASSETS),
-    [watchlist, selectedTickers, heldSymbols],
+  const assets = useMemo(
+    () => holdings.flatMap((holding) => holding.assetData ? [holding.assetData] : []),
+    [holdings],
   );
-
-  const userId = user?.id ?? null;
-  const profileId = profile?.id ?? null;
-  const followedQueries = useQueries({
-    queries: followedSymbols.map((ticker) => ({
-      // Same key as the dashboard, so both screens share one result.
-      queryKey: ['assetData', ticker, userId, profileId, config?.useMockData ?? false] as const,
-      queryFn: () => fetchTickerData({ queryKey: ['assetData', ticker, config, user, profile], fromPortfolio: true }),
-      staleTime: 5 * 60 * 1000,
-      gcTime: 30 * 60 * 1000,
-      retry: 1,
-      refetchOnMount: false,
-      enabled: Boolean(config?.api && user && profile),
-    })),
+  const holdingSymbols = useMemo(() => [...new Set(holdings.map(({ symbol }) => symbol))], [holdings]);
+  const marketSymbols = useMemo(
+    () => holdingSymbols.filter((symbol) => !isLocalPortfolioSymbol(symbol)),
+    [holdingSymbols],
+  );
+  const portfolioMarket = useQuery({
+    queryKey: ['daily-portfolio-market', marketSymbols],
+    queryFn: async () => {
+      const batches: string[][] = [];
+      for (let index = 0; index < marketSymbols.length; index += 20) {
+        batches.push(marketSymbols.slice(index, index + 20));
+      }
+      const responses = await Promise.all(batches.map((batch) => fetchYahooMarketQuotes(batch)));
+      return responses.flatMap((response) => response.quotes);
+    },
+    enabled: marketSymbols.length > 0,
+    staleTime: 60_000,
+    refetchInterval: 2 * 60_000,
   });
-
-  const followedAssets = followedQueries.flatMap((query) => (query.data ? [query.data] : []));
-  const assets: AssetData[] = useMemo(() => {
-    const bySymbol = new Map<string, AssetData>();
-    for (const holding of holdings) {
-      if (holding.assetData) bySymbol.set(holding.symbol, holding.assetData);
-    }
-    for (const asset of followedAssets) bySymbol.set(asset.symbol, asset);
-    return [...bySymbol.values()];
-    // followedAssets is rebuilt each render; its content only changes with the query data.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holdings, followedQueries.map((query) => query.dataUpdatedAt).join()]);
-
-  const summary = useMemo(() => buildPortfolioSummary(holdings), [holdings]);
+  const portfolioMarketBySymbol = useMemo(
+    () => new Map((portfolioMarket.data ?? []).map((quote) => [quote.symbol, quote])),
+    [portfolioMarket.data],
+  );
+  const summary = useMemo(
+    () => buildPortfolioSummary(holdings, portfolioMarketBySymbol, marketSession.phase),
+    [holdings, portfolioMarketBySymbol, marketSession.phase],
+  );
   const ccl = useCclRate();
   const unified = buildUnifiedTotal(summary, ccl.data?.rate);
   const movers = useMemo(() => buildMovers(assets), [assets]);
@@ -170,8 +161,7 @@ export default function DailyPage() {
     staleTime: 15 * 60 * 1000,
   });
 
-  const isLoadingAssets = portfolioLoading || watchlistLoading || !tickersRestored ||
-    followedQueries.some((query) => query.isLoading);
+  const isLoadingAssets = portfolioLoading;
   const hasNoAssets = !isLoadingAssets && assets.length === 0;
   const firstName = profile?.first_name;
   const dateLabel = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -184,23 +174,33 @@ export default function DailyPage() {
         description={`Esto es lo que importa hoy, ${dateLabel}.`}
       />
 
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm font-medium text-muted-foreground">Portafolio</span>
+        <PortfolioSelector />
+      </div>
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {MARKET_SYMBOLS.map((symbol) => {
           const quote = market.data?.quotes.find((item) => item.symbol === symbol);
-          const change = quote?.changePercent.value ?? null;
+          const movement = quote ? getMarketMovement(quote, marketSession.phase) : null;
+          const change = movement?.changePercent ?? null;
+          const displayedPeriod = movement?.isExtended
+            ? marketSession.phase === 'pre-market' ? 'Pre-market' : 'Post-market'
+            : 'Última rueda';
           return (
             <Card key={symbol} className="p-3 sm:p-4">
               <p className="text-xs text-muted-foreground">{MARKET_NAMES[symbol]}</p>
               {market.isLoading ? <Skeleton className="mt-1 h-6 w-20" /> : (
-                <LiveValue value={quote?.price.value} className={`mt-1 inline-block text-lg font-semibold tabular-nums ${changeColor(change ?? 0)}`}>
+                <LiveValue value={movement?.price ?? undefined} className={`mt-1 inline-block text-lg font-semibold tabular-nums ${changeColor(change ?? 0)}`}>
                   {change !== null ? formatPercent(change) : 'N/D'}
                 </LiveValue>
               )}
-              <p className="text-[11px] text-muted-foreground">vía {symbol}</p>
+              <p className="text-[11px] text-muted-foreground">{displayedPeriod} · {symbol}</p>
             </Card>
           );
         })}
       </div>
+      <UsMarketStatus session={marketSession} />
 
       {hasNoAssets ? (
         <Card className="border-dashed">
@@ -209,14 +209,11 @@ export default function DailyPage() {
             <div>
               <p className="text-lg font-semibold">Armá tu resumen diario</p>
               <p className="mx-auto max-w-md text-sm text-muted-foreground">
-                Sumá tus inversiones o los activos que seguís y acá vas a ver cada día cómo les fue, cuándo reportan
+                Sumá inversiones al portafolio seleccionado y acá vas a ver cómo les fue hoy, cuándo reportan
                 resultados y qué dicen los analistas.
               </p>
             </div>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button asChild><Link to="/portfolio">Cargar mi cartera</Link></Button>
-              <Button asChild variant="outline"><Link to="/dashboard">Seguir activos</Link></Button>
-            </div>
+            <Button asChild><Link to="/portfolio">Cargar mi cartera</Link></Button>
           </CardContent>
         </Card>
       ) : (
@@ -228,6 +225,7 @@ export default function DailyPage() {
                   <BriefcaseBusiness className="h-4 w-4 text-primary" />
                   Tu cartera hoy
                 </CardTitle>
+                <CardDescription>{currentPortfolio?.name ?? 'Todas tus inversiones'}</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4 sm:grid-cols-2">
                 {portfolioLoading ? <Skeleton className="h-16 w-full" /> : summary.map((line) => (
@@ -254,7 +252,7 @@ export default function DailyPage() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Lo que más se movió</CardTitle>
-                <CardDescription>Entre tus inversiones y los activos que seguís.</CardDescription>
+                <CardDescription>Entre los activos de tu portafolio seleccionado.</CardDescription>
               </CardHeader>
               <CardContent>
                 {isLoadingAssets && movers.length === 0 ? <SectionSkeleton /> : (
@@ -321,7 +319,10 @@ export default function DailyPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">Novedades de tus activos</CardTitle>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Newspaper className="h-4 w-4 text-primary" />
+                  Novedades de tus activos
+                </CardTitle>
                 <CardDescription>Cambios de analistas de la última semana y operaciones de directivos.</CardDescription>
               </CardHeader>
               <CardContent>

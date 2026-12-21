@@ -30,12 +30,6 @@ export default function RetirementCalculatorPage() {
     [chartData]
   );
 
-  // Ganancia extra simple: años × rendimiento anual
-  const gananciaExtraSimple = useMemo(
-    () => params.years * params.annualReturn,
-    [params.years, params.annualReturn]
-  );
-
   return (
     <motion.div
       className="container-wide stack-8"
@@ -76,7 +70,7 @@ export default function RetirementCalculatorPage() {
               finalAhorro={results.finalAhorro}
               finalInversion={results.finalInversion}
               diferencia={results.diferencia}
-              porcentajeMejor={gananciaExtraSimple}
+              porcentajeMejor={results.porcentajeMejor}
             />
 
             {/* Solo mostrar el gráfico si hay datos */}

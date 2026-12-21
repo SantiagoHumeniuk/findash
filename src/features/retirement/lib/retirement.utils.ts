@@ -9,8 +9,8 @@ import { ChartDatum, RetirementParams, RetirementResults } from "../types/retire
 export function formatCurrency(value: number): string {
   // Manejar valores especiales
   if (value === 0) return "$0";
-  if (!isFinite(value)) return "$∞";
   if (isNaN(value)) return "$0";
+  if (!isFinite(value)) return "$∞";
   
   const absValue = Math.abs(value);
   const sign = value < 0 ? "-" : "";

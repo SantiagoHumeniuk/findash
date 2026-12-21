@@ -1,6 +1,7 @@
 // src/features/daily/lib/daily-brief.ts
 
 import type { AssetData } from '../../../types/dashboard';
+import { getMarketMovement, type MarketQuoteSnapshot, type UsMarketPhase } from '../../../lib/us-market-session';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const AGENDA_DAYS = 14;
@@ -39,15 +40,19 @@ export interface BriefNewsItem {
  */
 export function buildPortfolioSummary(
   holdings: { quantity: number; assetData?: AssetData }[],
+  marketQuotes: ReadonlyMap<string, MarketQuoteSnapshot> = new Map(),
+  phase: UsMarketPhase = 'regular',
 ): CurrencySummary[] {
   const totals = new Map<string, { value: number; dayChange: number }>();
   for (const { quantity, assetData } of holdings) {
-    const price = assetData?.quote?.price;
+    const snapshot = assetData ? marketQuotes.get(assetData.symbol) : undefined;
+    const movement = snapshot ? getMarketMovement(snapshot, phase) : null;
+    const price = movement?.price ?? assetData?.quote?.price;
     if (!assetData || !price || price <= 0 || quantity <= 0) continue;
     const currency = assetData.profile?.currency || 'USD';
     const total = totals.get(currency) ?? { value: 0, dayChange: 0 };
     total.value += price * quantity;
-    total.dayChange += (assetData.quote.change ?? 0) * quantity;
+    total.dayChange += (movement?.change ?? assetData.quote.change ?? 0) * quantity;
     totals.set(currency, total);
   }
   return [...totals.entries()].map(([currency, { value, dayChange }]) => {

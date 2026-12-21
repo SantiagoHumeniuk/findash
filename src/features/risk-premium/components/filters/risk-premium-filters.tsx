@@ -32,6 +32,7 @@ export function RiskPremiumFilters({
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 text-muted-foreground" />
             <Input
               placeholder="Buscar país..."
+              aria-label="Buscar país"
               value={countryFilter}
               onChange={(e) => onCountryFilterChange(e.target.value)}
               className="pl-9 sm:pl-10 text-sm"
@@ -41,7 +42,7 @@ export function RiskPremiumFilters({
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
             {/* Continent Filter */}
             <Select value={continentFilter} onValueChange={onContinentFilterChange}>
-              <SelectTrigger className="w-full sm:w-[200px] text-sm">
+              <SelectTrigger aria-label="Filtrar por continente" className="w-full sm:w-[200px] text-sm">
                 <SelectValue placeholder="Continente" />
               </SelectTrigger>
               <SelectContent>
@@ -80,6 +81,7 @@ export function RiskPremiumFilters({
             <Button
               variant="ghost"
               size="sm"
+              aria-label="Limpiar filtros"
               onClick={onClearFilters}
               className="w-full sm:w-auto text-xs sm:text-sm"
             >

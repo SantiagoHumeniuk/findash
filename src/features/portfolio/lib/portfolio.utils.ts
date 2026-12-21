@@ -5,7 +5,7 @@ import {
   AllocationDatum,
   PlDatum,
   ChartConfigFixed,
-  PortfolioMetrics
+  PortfolioMetrics,
 } from "../../../types/portfolio";
 import { AssetData } from "../../../types/dashboard";
 
@@ -25,12 +25,34 @@ export const formatDate = (dateString: string): string =>
 export const formatNumber = (value: number | string): string =>
   typeof value === "number" && isFinite(value) ? value.toFixed(2) : "";
 
+/** Values a holding in USD using its underlying US-market quote. */
+export function calculateHoldingValuation(holding: Holding): {
+  currentPrice: number;
+  marketValue: number;
+  costBasis: number;
+  pl: number;
+  plPercent: number;
+} {
+  const currentPrice = holding.assetData.quote?.price ?? 0;
+  const marketValue = holding.quantity * currentPrice;
+  const costBasis = holding.totalCost;
+  const pl = marketValue - costBasis;
+
+  return {
+    currentPrice,
+    marketValue,
+    costBasis,
+    pl,
+    plPercent: costBasis > 0 ? (pl / costBasis) * 100 : 0,
+  };
+}
+
 /**
  * Calcula las métricas del portfolio
  */
 export function calculatePortfolioMetrics(
   holdings: Holding[],
-  portfolioData: Record<string, AssetData>
+  portfolioData: Record<string, AssetData>,
 ): PortfolioMetrics {
   const initialStats: PortfolioMetrics = {
     totalInvested: 0,
@@ -60,22 +82,21 @@ export function calculatePortfolioMetrics(
 
   for (const holding of holdings) {
     const assetData: AssetData | undefined = portfolioData[holding.symbol];
-
-    const currentPrice = assetData?.quote?.price ?? 0;
+    const holdingWithCurrentAsset = assetData ? { ...holding, assetData } : holding;
+    const valuation = calculateHoldingValuation(holdingWithCurrentAsset);
+    const currentPrice = valuation.currentPrice;
     const dayChangePercent = assetData?.quote?.changePercentage ?? 0;
+    const marketValue = valuation.marketValue;
+    const plValue = valuation.pl;
+    const plPercent = valuation.plPercent;
 
-    const marketValue = holding.quantity * currentPrice;
-    const plValue = marketValue - holding.totalCost;
-    const plPercent = holding.totalCost > 0 ? (plValue / holding.totalCost) * 100 : 0;
-
-    // Cálculo de P&L Diario
-    if (isFinite(currentPrice) && isFinite(dayChangePercent)) {
+    if (isFinite(currentPrice) && isFinite(dayChangePercent) && dayChangePercent > -100) {
       // Precio ayer = Precio Hoy / (1 + (Cambio% / 100))
-      const previousDayPrice = currentPrice / (1 + (dayChangePercent / 100));
+      const previousDayPrice = currentPrice / (1 + dayChangePercent / 100);
       dailyPL += holding.quantity * (currentPrice - previousDayPrice);
     }
 
-    totalInvested += holding.totalCost;
+    totalInvested += valuation.costBasis;
     currentValue += marketValue;
 
     // Beta Ponderado
@@ -118,7 +139,9 @@ export function calculatePortfolioMetrics(
 /**
  * Procesa los holdings para generar datos de alocación
  */
-export function calculateAllocationData(holdings: Holding[]): {
+export function calculateAllocationData(
+  holdings: Holding[],
+): {
   allocationData: AllocationDatum[];
   totalValue: number;
 } {
@@ -126,17 +149,14 @@ export function calculateAllocationData(holdings: Holding[]): {
     return { allocationData: [], totalValue: 0 };
   }
 
-  // CORRECCIÓN: Usar h.assetData.quote.price
-  const totalValue = holdings.reduce(
-    (acc, h) => acc + h.quantity * (h.assetData.quote?.price ?? 0),
-    0
-  );
+  const values = holdings.map((holding) => calculateHoldingValuation(holding).marketValue);
+  const totalValue = values.reduce((acc, value) => acc + value, 0);
 
-  const allocationData: AllocationDatum[] = holdings.map((h) => {
-    const value = h.quantity * (h.assetData.quote?.price ?? 0);
+  const allocationData: AllocationDatum[] = holdings.map((holding, index) => {
+    const value = values[index];
     const percentage = totalValue > 0 ? (value / totalValue) * 100 : 0;
     return {
-      name: h.symbol,
+      name: holding.symbol,
       value,
       percentage,
     };
@@ -148,18 +168,17 @@ export function calculateAllocationData(holdings: Holding[]): {
 /**
  * Calcula los datos de P&L por activo
  */
-export function calculatePlData(holdings: Holding[]): PlDatum[] {
+export function calculatePlData(
+  holdings: Holding[],
+): PlDatum[] {
   if (!holdings || holdings.length === 0) return [];
 
-  return holdings.map((h) => {
-    // CORRECCIÓN: Usar h.assetData.quote.price
-    const marketValue = h.quantity * (h.assetData.quote?.price ?? 0);
-    const plValue = marketValue - h.totalCost;
-    const plPercent = h.totalCost > 0 ? ((marketValue - h.totalCost) / h.totalCost) * 100 : 0;
+  return holdings.map((holding) => {
+    const valuation = calculateHoldingValuation(holding);
     return {
-      symbol: h.symbol,
-      pl: plPercent,
-      plValue: plValue,
+      symbol: holding.symbol,
+      pl: valuation.plPercent,
+      plValue: valuation.pl,
     };
   });
 }

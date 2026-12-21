@@ -164,6 +164,12 @@ type YahooQuote = {
   previousClose: YahooMetric;
   marketTimestamp: number | null;
   marketState: string | null;
+  preMarketPrice: YahooMetric;
+  preMarketChange: YahooMetric;
+  preMarketChangePercent: YahooMetric;
+  postMarketPrice: YahooMetric;
+  postMarketChange: YahooMetric;
+  postMarketChangePercent: YahooMetric;
   exchange: string | null;
   delayedByMinutes: number | null;
   quoteType: string | null;
@@ -246,6 +252,12 @@ function emptyQuote(symbol: string, error: string): YahooQuote {
     previousClose: emptyMetric,
     marketTimestamp: null,
     marketState: null,
+    preMarketPrice: emptyMetric,
+    preMarketChange: emptyMetric,
+    preMarketChangePercent: emptyMetric,
+    postMarketPrice: emptyMetric,
+    postMarketChange: emptyMetric,
+    postMarketChangePercent: emptyMetric,
     exchange: null,
     delayedByMinutes: null,
     quoteType: null,
@@ -433,6 +445,12 @@ function normalizeQuote(symbol: string, payload: unknown): YahooQuote {
     previousClose: getMetric(price, "regularMarketPreviousClose"),
     marketTimestamp: getNumber(price?.regularMarketTime),
     marketState: getString(price?.marketState),
+    preMarketPrice: getMetric(price, "preMarketPrice"),
+    preMarketChange: getMetric(price, "preMarketChange"),
+    preMarketChangePercent: getMetric(price, "preMarketChangePercent"),
+    postMarketPrice: getMetric(price, "postMarketPrice"),
+    postMarketChange: getMetric(price, "postMarketChange"),
+    postMarketChangePercent: getMetric(price, "postMarketChangePercent"),
     exchange: getString(price?.exchangeName) ?? getString(price?.exchange),
     delayedByMinutes: getNumber(price?.exchangeDataDelayedBy),
     quoteType: getString(price?.quoteType),
@@ -512,11 +530,13 @@ async function fetchChart(
   range: string,
   interval: string,
   includeDividends = false,
+  includePrePost = false,
 ): Promise<ParsedChart | null> {
   const url = new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`);
   url.searchParams.set("range", range);
   url.searchParams.set("interval", interval);
   if (includeDividends) url.searchParams.set("events", "div");
+  if (includePrePost) url.searchParams.set("includePrePost", "true");
   const response = await fetchWithRetry(url);
   if (!response.ok) {
     await response.body?.cancel();
@@ -541,6 +561,13 @@ type YahooMarketSnapshot = {
   open: number | null;
   previousClose: number | null;
   marketTimestamp: number | null;
+  marketState: string | null;
+  preMarketPrice: number | null;
+  preMarketChange: number | null;
+  preMarketChangePercent: number | null;
+  postMarketPrice: number | null;
+  postMarketChange: number | null;
+  postMarketChangePercent: number | null;
   priceAvg50: number | null;
   priceAvg200: number | null;
 };
@@ -556,6 +583,42 @@ async function fetchMarketSnapshot(symbol: string): Promise<YahooMarketSnapshot 
   const marketTimestamp = getNumber(meta.regularMarketTime);
   const price = getNumber(meta.regularMarketPrice) ?? closes.at(-1) ?? null;
   const previousClose = findPreviousSessionClose(candles, marketTimestamp) ?? getNumber(meta.previousClose);
+  const periodBounds = (periodName: "pre" | "post") => {
+    const periods = asRecord(meta.currentTradingPeriod);
+    const period = asRecord(periods?.[periodName]);
+    return { start: getNumber(period?.start), end: getNumber(period?.end) };
+  };
+  const now = Math.floor(Date.now() / 1000);
+  const prePeriod = periodBounds("pre");
+  const postPeriod = periodBounds("post");
+  const isPreMarket = prePeriod.start !== null && prePeriod.end !== null &&
+    now >= prePeriod.start && now < prePeriod.end;
+  const isPostMarket = postPeriod.start !== null && postPeriod.end !== null &&
+    now >= postPeriod.start && now < postPeriod.end;
+  let preMarketPrice: number | null = null;
+  let postMarketPrice: number | null = null;
+  if (isPreMarket || isPostMarket) {
+    try {
+      const extendedChart = await fetchChart(symbol, "1d", "1m", false, true);
+      const period = isPreMarket ? prePeriod : postPeriod;
+      const latestExtendedPrice = extendedChart?.candles
+        .filter(({ timestamp }) => period.start !== null && period.end !== null && timestamp >= period.start && timestamp < period.end)
+        .at(-1)?.close ?? null;
+      if (isPreMarket) preMarketPrice = latestExtendedPrice;
+      if (isPostMarket) postMarketPrice = latestExtendedPrice;
+    } catch (error) {
+      console.warn(`Yahoo Finance extended-hours quote failed for ${symbol}:`, error);
+    }
+  }
+  const extendedMetric = (extendedPrice: number | null) => ({
+    price: extendedPrice,
+    change: extendedPrice !== null && previousClose !== null ? extendedPrice - previousClose : null,
+    changePercent: extendedPrice !== null && previousClose !== null && previousClose > 0
+      ? ((extendedPrice - previousClose) / previousClose) * 100
+      : null,
+  });
+  const preMarket = extendedMetric(preMarketPrice);
+  const postMarket = extendedMetric(postMarketPrice);
 
   return {
     name: getString(meta.longName) ?? getString(meta.shortName),
@@ -575,6 +638,13 @@ async function fetchMarketSnapshot(symbol: string): Promise<YahooMarketSnapshot 
     open: getNumber(meta.regularMarketOpen),
     previousClose,
     marketTimestamp,
+    marketState: getString(meta.marketState),
+    preMarketPrice: preMarket.price,
+    preMarketChange: preMarket.change,
+    preMarketChangePercent: preMarket.changePercent,
+    postMarketPrice: postMarket.price,
+    postMarketChange: postMarket.change,
+    postMarketChangePercent: postMarket.changePercent,
     priceAvg50: average(50),
     priceAvg200: average(200),
   };
@@ -597,8 +667,15 @@ function applyMarketSnapshot(quote: YahooQuote, snapshot: YahooMarketSnapshot | 
     quote.open = { value: snapshot.open };
     quote.previousClose = { value: snapshot.previousClose };
     quote.marketTimestamp = snapshot.marketTimestamp;
+    quote.marketState = snapshot.marketState;
   }
   quote.quoteType ??= snapshot.quoteType;
+  quote.preMarketPrice = { value: snapshot.preMarketPrice };
+  quote.preMarketChange = { value: snapshot.preMarketChange };
+  quote.preMarketChangePercent = { value: snapshot.preMarketChangePercent };
+  quote.postMarketPrice = { value: snapshot.postMarketPrice };
+  quote.postMarketChange = { value: snapshot.postMarketChange };
+  quote.postMarketChangePercent = { value: snapshot.postMarketChangePercent };
   quote.yearLow = { value: quote.yearLow.value ?? snapshot.yearLow };
   quote.yearHigh = { value: quote.yearHigh.value ?? snapshot.yearHigh };
   quote.priceAvg50 = { value: quote.priceAvg50.value ?? snapshot.priceAvg50 };
@@ -876,6 +953,56 @@ async function fetchNews(query: string, count: number): Promise<unknown[]> {
   return Array.isArray(payload?.news) ? payload.news : [];
 }
 
+function decodeXmlEntities(value: string): string {
+  return value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+}
+
+function getXmlTag(xml: string, tag: string): string {
+  const match = xml.match(new RegExp(`<${tag}(?:[^>]*)>([\\s\\S]*?)<\\/${tag}>`, "i"));
+  return match ? decodeXmlEntities(match[1].trim()) : "";
+}
+
+/** Keyless fallback source for public market headlines when Yahoo returns no articles. */
+async function fetchGoogleNews(query: string, count: number): Promise<unknown[]> {
+  const url = new URL("https://news.google.com/rss/search");
+  url.searchParams.set("q", query);
+  url.searchParams.set("hl", "es-419");
+  url.searchParams.set("gl", "AR");
+  url.searchParams.set("ceid", "AR:es-419");
+  const response = await fetch(url, { headers: { "User-Agent": "FinDash/1.0" }, signal: AbortSignal.timeout(8_000) });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`Google News respondió HTTP ${response.status}`);
+  }
+  const xml = await response.text();
+  const ticker = /^[A-Z0-9.^=-]{1,15}$/.test(query.toUpperCase()) ? [query.toUpperCase()] : [];
+  return Array.from(xml.matchAll(/<item>([\s\S]*?)<\/item>/gi))
+    .slice(0, count)
+    .flatMap((match) => {
+      const title = getXmlTag(match[1], "title");
+      const link = getXmlTag(match[1], "link");
+      if (!title || !link) return [];
+      const sourceMatch = match[1].match(/<source[^>]*>([\s\S]*?)<\/source>/i);
+      const publisher = sourceMatch ? decodeXmlEntities(sourceMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim()) : "Google News";
+      const publishedAt = getXmlTag(match[1], "pubDate");
+      const timestamp = Date.parse(publishedAt);
+      return [{
+        title,
+        link,
+        publisher,
+        publishedAt: Number.isFinite(timestamp) ? timestamp / 1000 : null,
+        image: "",
+        relatedTickers: ticker,
+      }];
+    });
+}
+
 async function fetchScreener(
   screenId: "day_gainers" | "day_losers" | "most_actives",
   count: number,
@@ -924,7 +1051,7 @@ function normalizeNewsResult(value: unknown): Record<string, unknown> | null {
     title,
     url,
     publisher: getString(article.publisher) ?? "Yahoo Finance",
-    publishedAt: getNumber(article.providerPublishTime),
+    publishedAt: getNumber(article.providerPublishTime) ?? getNumber(article.publishedAt),
     image,
     relatedTickers,
   };
@@ -1293,11 +1420,25 @@ serve(async (request) => {
         if (query.length < 1 || query.length > 120) {
           return badRequest("La búsqueda de noticias debe tener entre 1 y 120 caracteres");
         }
-        const { data, cachedAt } = await withCache(`yahoo:news:${query.toLowerCase()}:${count}`, 15 * 60 * 1000, async () =>
-          (await fetchNews(query, count)).flatMap((item) => {
+        const { data, cachedAt } = await withCache(`news:${query.toLowerCase()}:${count}`, 15 * 60 * 1000, async () => {
+          let articles: unknown[] = [];
+          try {
+            articles = await fetchNews(query, count);
+          } catch (error) {
+            console.warn("Yahoo news request failed; using Google News fallback:", error);
+          }
+          if (articles.length === 0) {
+            try {
+              articles = await fetchGoogleNews(query, count);
+            } catch (error) {
+              console.warn("Google News fallback failed:", error);
+            }
+          }
+          return articles.flatMap((item) => {
             const normalized = normalizeNewsResult(item);
             return normalized ? [normalized] : [];
-          }));
+          });
+        });
         return jsonResponse({ news: data, cachedAt });
       }
 

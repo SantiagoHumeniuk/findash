@@ -637,7 +637,13 @@ export function toTransactions(
       case 'cedear': {
         if (!row.ratio) return [];
         // Stored as underlying shares: N CEDEARs at a ratio of R are N/R shares.
-        return [{ ...base, symbol: row.underlyingSymbol, quantity: row.quantity / row.ratio, purchase_price: usd * row.ratio }];
+        return [{
+          ...base,
+          symbol: row.underlyingSymbol,
+          quantity: row.quantity / row.ratio,
+          purchase_price: usd * row.ratio,
+          ...(row.currency === 'ARS' ? { local_purchase_price_ars: unitPrice * row.ratio } : {}),
+        }];
       }
       case 'bond':
         // Quantity in nominal units; price per nominal unit.

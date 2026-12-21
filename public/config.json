@@ -17,20 +17,20 @@
   "plans": {
     "roleLimits": {
       "basico": 5,
-      "plus": 25,
-      "premium": 50,
+      "plus": 150,
+      "premium": 500,
       "administrador": 100000
     },
     "portfolioLimits": {
       "basico": 1,
-      "plus": 5,
-      "premium": 10,
+      "plus": 10,
+      "premium": 30,
       "administrador": 10000
     },
     "alertLimits": {
       "basico": 3,
-      "plus": 20,
-      "premium": 100,
+      "plus": 50,
+      "premium": 250,
       "administrador": 10000
     },
     "freeTierSymbols": [
@@ -135,8 +135,8 @@
       "premium": "https://mpago.la/2U7wTKi"
     },
     "pricing": {
-      "plus": 15000,
-      "premium": 25000
+      "plus": 5000,
+      "premium": 10000
     }
   },
   "notifications": [
@@ -154,16 +154,16 @@
   "dashboard": {
     "maxTickersToCompare": {
       "basico": 3,
-      "plus": 5,
-      "premium": 10,
-      "administrador": 20
+      "plus": 10,
+      "premium": 25,
+      "administrador": 50
     }
   },
   "insights": {
     "maxItems": {
       "basico": 5,
-      "plus": 20,
-      "premium": 100,
+      "plus": 100,
+      "premium": 500,
       "administrador": 1000
     },
     "updatedWithinHours": 168
@@ -191,7 +191,7 @@
   },
   "infoPage": {
     "hero": {
-      "title": "Findash: Analiza con confianza.",
+      "title": "FinDash: Compará acciones y armá tu cartera con datos.",
       "subtitle": "Visualiza el mercado, compara activos y toma decisiones informadas con herramientas de nivel profesional, diseñadas para ser intuitivas.",
       "cta": {
         "loggedIn": "Ir al Dashboard",
@@ -220,7 +220,7 @@
         {
           "icon": "Brain",
           "title": "Resumen Inteligente con IA",
-          "description": "Nuestra IA analiza todos los indicadores y te dice qué acción destaca en cada métrica con un veredicto."
+          "description": "Nuestra IA analiza los indicadores disponibles y presenta una síntesis comparativa por categoría."
         },
         {
           "icon": "Newspaper",
@@ -240,34 +240,9 @@
       ]
     },
     "testimonial": {
-      "title": "Lo que dicen nuestros usuarios",
-      "subtitle": "Historias reales de inversores que han transformado su análisis financiero con FinDash.",
-      "opinions": [
-        {
-          "name": "María López",
-          "role": "Inversora Individual",
-          "avatar": "https://randomuser.me/api/portraits/women/1.jpg",
-          "comment": "FinDash ha revolucionado la forma en que analizo mis inversiones. La matriz de correlación y el gráfico radar me permiten comparar acciones de manera rápida y efectiva. ¡No sé cómo viví sin ello!"
-        },
-        {
-          "name": "Carlos Martínez",
-          "role": "Asesor Financiero",
-          "avatar": "https://github.com/leerob.png",
-          "comment": "La matriz de correlación y el gráfico radar me permiten tomar decisiones informadas rápidamente. ¡Es una herramienta imprescindible para mi trabajo diario con clientes!"
-        },
-        {
-          "name": "Ana García",
-          "role": "Estudiante de Finanzas",
-          "avatar": "https://github.com/evilrabbit.png",
-          "comment": "Ha sido una herramienta invaluable en mi aprendizaje. La interfaz es intuitiva y las funciones de análisis son potentes. ¡Recomiendo FinDash a todos mis compañeros!"
-        },
-        {
-          "name": "Luis Fernández",
-          "role": "Inversor a Largo Plazo",
-          "avatar": "https://randomuser.me/api/portraits/men/1.jpg",
-          "comment": "FinDash me ha ayudado a optimizar mi cartera de inversiones. Las herramientas de análisis son de primera y me permiten tomar decisiones informadas."
-        }
-      ]
+      "title": "Cobertura técnica",
+      "subtitle": "Indicadores del motor de datos.",
+      "opinions": []
     },
     "finalCta": {
       "title": "Lleva tu análisis al siguiente nivel.",
@@ -307,13 +282,18 @@
   "sidebar": {
     "groups": [
       {
-        "label": "Herramientas",
+        "label": "",
         "items": [
           {
             "to": "/",
             "label": "Inicio",
             "icon": "Home"
-          },
+          }
+        ]
+      },
+      {
+        "label": "MI DINERO",
+        "items": [
           {
             "to": "/hoy",
             "label": "Tu día",
@@ -333,16 +313,6 @@
             "requiresAuth": true
           },
           {
-            "to": "/screener",
-            "label": "Screener",
-            "icon": "Filter"
-          },
-          {
-            "to": "/cedears",
-            "label": "CEDEARs",
-            "icon": "ArrowLeftRight"
-          },
-          {
             "to": "/watchlist",
             "label": "Watchlist",
             "icon": "Star",
@@ -354,6 +324,58 @@
             "icon": "Bell",
             "requiresAuth": true
           },
+          {
+            "to": "/dividends",
+            "label": "Dividendos",
+            "icon": "Divide",
+            "requiresAuth": true
+          }
+        ]
+      },
+      {
+        "label": "MERCADO",
+        "items": [
+          {
+            "to": "/market-map",
+            "label": "Mapa del mercado",
+            "icon": "Map"
+          },
+          {
+            "to": "/screener",
+            "label": "Screener",
+            "icon": "Filter"
+          },
+          {
+            "to": "/cedears",
+            "label": "CEDEARs",
+            "icon": "ArrowLeftRight"
+          },
+          {
+            "to": "/sectors-industries",
+            "label": "Sectores e Industrias",
+            "icon": "FactoryIcon"
+          },
+          {
+            "to": "/economic-calendar",
+            "label": "Calendario Económico",
+            "icon": "Calendar"
+          },
+          {
+            "to": "/risk-premium",
+            "label": "Riesgo País",
+            "icon": "Globe"
+          },
+          {
+            "to": "/bonos",
+            "label": "Renta Fija & Macro",
+            "icon": "Landmark",
+            "requiresAuth": true
+          }
+        ]
+      },
+      {
+        "label": "APRENDER Y PLANIFICAR",
+        "items": [
           {
             "to": "/insights",
             "label": "Insights",
@@ -367,42 +389,15 @@
             "requiresAuth": true
           },
           {
-            "to": "/sectors-industries",
-            "label": "Sectores e Industrias",
-            "icon": "FactoryIcon"
-          },
-          {
-            "to": "/economic-calendar",
-            "label": "Calendario Económico",
-            "icon": "Calendar"
-          },
-          {
-            "to": "/dividends",
-            "label": "Dividendos",
-            "icon": "Divide",
-            "requiresAuth": true
-          },
-          {
-            "to": "/risk-premium",
-            "label": "Riesgo País",
-            "icon": "Globe"
-          },
-          {
             "to": "/retirement-calculator",
             "label": "Calculadora de Retiro",
             "icon": "PiggyBank",
-            "requiresAuth": true
-          },
-          {
-            "to": "/bonos",
-            "label": "Renta Fija & Macro",
-            "icon": "Landmark",
             "requiresAuth": true
           }
         ]
       },
       {
-        "label": "General",
+        "label": "GENERAL",
         "items": [
           {
             "to": "/profile",

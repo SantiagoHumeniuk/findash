@@ -12,6 +12,7 @@ import { formatDistanceToNow, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Button } from '../../../../components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../components/ui/tooltip';
+import type { StockNewsItem } from '../../../../types/news';
 
 interface AssetNewsTabProps {
     symbol: string;
@@ -37,6 +38,7 @@ export function AssetNewsTab({ symbol }: AssetNewsTabProps) {
         enabled: !!config && !!symbol && symbol !== 'UNKNOWN',
         placeholderData: keepPreviousData, // Mantiene los datos anteriores mientras carga los nuevos
         staleTime: 1000 * 60 * 15,
+        gcTime: 1000 * 60 * 60,
     });
 
     // --- Loading State ---
@@ -126,12 +128,12 @@ export function AssetNewsTab({ symbol }: AssetNewsTabProps) {
 
 // --- Sub-componente: Tarjeta de Noticia ---
 
-function NewsCard({ item }: { item: any }) { // eslint-disable-line @typescript-eslint/no-explicit-any
+function NewsCard({ item }: { item: StockNewsItem }) {
     const [imageError, setImageError] = useState(false);
 
     let dateObj = new Date();
     try {
-        dateObj = typeof item.date === 'string' ? parseISO(item.date) : new Date(item.date);
+        dateObj = typeof item.publishedDate === 'string' ? parseISO(item.publishedDate) : new Date(item.publishedDate);
         if (isNaN(dateObj.getTime())) throw new Error("Invalid date");
     } catch {
         dateObj = new Date();

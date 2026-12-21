@@ -13,7 +13,13 @@ export function calculateHoldings(
   transactions: Transaction[],
   portfolioData: Record<string, AssetData>
 ): Holding[] {
-  const assetMap = new Map<string, { quantity: number; totalCost: number; symbol: string }>();
+  const assetMap = new Map<string, {
+    quantity: number;
+    totalCost: number;
+    localMarketCostBasis: number;
+    localMarketCostBasisComplete: boolean;
+    symbol: string;
+  }>();
 
   // Ordenar transacciones cronológicamente para un cálculo correcto del costo.
   // Same-day operations keep the order they were recorded in (ids grow), so a sale never
@@ -23,15 +29,27 @@ export function calculateHoldings(
   );
 
   for (const tx of sortedTransactions) {
-    const asset = assetMap.get(tx.symbol) ?? { quantity: 0, totalCost: 0, symbol: tx.symbol };
+    const asset = assetMap.get(tx.symbol) ?? {
+      quantity: 0,
+      totalCost: 0,
+      localMarketCostBasis: 0,
+      localMarketCostBasisComplete: true,
+      symbol: tx.symbol,
+    };
 
     if (tx.transaction_type === 'buy') {
       asset.quantity += Number(tx.quantity);
       asset.totalCost += Number(tx.quantity) * Number(tx.purchase_price);
+      if (typeof tx.local_purchase_price_ars === 'number' && tx.local_purchase_price_ars > 0) {
+        asset.localMarketCostBasis += Number(tx.quantity) * tx.local_purchase_price_ars;
+      } else {
+        asset.localMarketCostBasisComplete = false;
+      }
     } else { // 'sell'
       // Al vender, se reduce el costo promedio de forma proporcional.
       const proportionSold = asset.quantity > 0 ? Number(tx.quantity) / asset.quantity : 0;
       asset.totalCost -= asset.totalCost * proportionSold;
+      asset.localMarketCostBasis -= asset.localMarketCostBasis * proportionSold;
       asset.quantity -= Number(tx.quantity);
     }
     assetMap.set(tx.symbol, asset);
@@ -53,6 +71,9 @@ export function calculateHoldings(
       holdingsArray.push({
         ...asset,
         avgPurchasePrice: asset.quantity > 0 ? asset.totalCost / asset.quantity : 0,
+        localMarketCostBasis: asset.localMarketCostBasisComplete
+          ? asset.localMarketCostBasis
+          : null,
         assetData,
       });
     }
@@ -69,7 +90,7 @@ export function calculateHoldings(
  */
 export function calculateTotalPerformance(
   transactions: Transaction[],
-  holdings: Holding[]
+  holdings: Holding[],
 ) {
   let cash = 0;
   let contributedCapital = 0;

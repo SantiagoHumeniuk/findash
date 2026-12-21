@@ -150,6 +150,7 @@ export function SellTransactionModal({ isOpen, onClose, holding }: SellTransacti
         symbol: holding.symbol,
         quantity: finalQuantityInShares,
         purchase_price: finalPricePerShare,
+        ...(isCedears && ratio ? { local_purchase_price_ars: enteredPrice * ratio } : {}),
         purchase_date: dateString,
         transaction_type: 'sell',
         portfolio_id: portfolioId, // AHORA SÍ INCLUIDO

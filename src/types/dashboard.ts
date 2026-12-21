@@ -55,6 +55,8 @@ export interface AssetData {
         ask?: number | null;
         bookUpdatedAt?: string;
         cedearRatio?: number;
+        cedearSymbol?: string;
+        dailyChangePercent?: number;
         impliedCcl?: number;
     };
     /** No price today: the portfolio shows the position at cost. */
@@ -492,6 +494,8 @@ export interface AssetGradesConsensus {
 
 export interface DashboardContextType {
     selectedTickers: string[];
+    /** True when the user has saved or explicitly edited the ticker selection. */
+    hasSavedSelection: boolean;
     assetsData?: Record<string, AssetData>; // Opcional
     loading?: boolean; // Opcional
     error?: string; // Opcional

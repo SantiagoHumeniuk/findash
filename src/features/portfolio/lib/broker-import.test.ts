@@ -90,6 +90,7 @@ describe('IOL holdings export', () => {
     const meli = transactions.find((tx) => tx.symbol === 'MELI')!;
     expect(meli.quantity).toBeCloseTo(10 / 120);
     expect(meli.purchase_price).toBeCloseTo((18_000 / CCL) * 120);
+    expect(meli.local_purchase_price_ars).toBe(18_000 * 120);
     const ggal = transactions.find((tx) => tx.symbol === 'GGAL.BA')!;
     expect(ggal.quantity).toBe(100);
     expect(ggal.purchase_price).toBeCloseTo(5_000 / CCL);

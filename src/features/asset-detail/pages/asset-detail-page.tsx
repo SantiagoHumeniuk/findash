@@ -79,7 +79,7 @@ export default function AssetDetailPage() {
   const name = asset?.profile.companyName ?? symbol ?? '';
   usePageMeta(
     `${symbol}: cotización, valor justo y análisis`,
-    `Cotización de ${name} (${symbol}), veredicto de valor justo, estados financieros, analistas y accionistas.`,
+    `Cotización de ${name} (${symbol}), síntesis comparativa de valor justo, estados financieros, analistas y accionistas.`,
   );
 
   // Loading state
