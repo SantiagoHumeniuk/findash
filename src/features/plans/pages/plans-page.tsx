@@ -51,7 +51,7 @@ export default function PlansPage() {
         `${config.plans.portfolioLimits.basico} portfolio de inversiones`,
         'Análisis fundamental completo',
         'Tu día, mapa del mercado y CEDEARs',
-        'Veredicto de valor justo y puntaje general',
+        'Síntesis comparativa de valor justo y puntaje general',
         `Screener (primeros 10 resultados) y ${config.plans.alertLimits?.basico ?? 3} alertas`,
         'Matriz de correlación',
         'Gráfico radar comparativo',

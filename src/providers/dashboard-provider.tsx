@@ -49,8 +49,15 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         // This device's list is the most recent; the account's list covers new devices.
         const localTickers = readLocalTickers(profileId);
         const accountTickers = profile.onboarding_profile?.dashboardTickers;
-        const saved = localTickers ?? normalizeSavedTickers(accountTickers);
-        setHasSavedSelection(hasSavedTickerSelection(localTickers, accountTickers));
+        const hasAccountSelection = Array.isArray(accountTickers);
+        const isNewAccount = localTickers === null && !hasAccountSelection;
+        const exampleTickers = (profile.role ?? 'basico') === 'basico'
+            ? ['NVDA', 'AMD', 'MSFT'].filter((ticker) => config.plans.freeTierSymbols.includes(ticker))
+            : ['NVDA', 'AMD', 'MSFT'];
+        const saved = isNewAccount
+            ? exampleTickers
+            : (localTickers ?? normalizeSavedTickers(accountTickers));
+        setHasSavedSelection(isNewAccount || hasSavedTickerSelection(localTickers, accountTickers));
         // A downgraded plan may no longer allow everything that was saved.
         const allowed = (profile.role ?? 'basico') === 'basico'
             ? saved.filter((ticker) => config.plans.freeTierSymbols.includes(ticker))

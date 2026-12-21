@@ -3,7 +3,7 @@ import type { Config } from '../../types/config';
 import type { StockNewsItem, UnifiedNewsItem, NewsCategory } from '../../types/news';
 import { fetchYahooNews, type YahooFinanceNewsItem } from './yahoo-finance-api';
 
-function toStockNewsItem(article: YahooFinanceNewsItem, fallbackSymbol = ''): StockNewsItem {
+export function toStockNewsItem(article: YahooFinanceNewsItem, fallbackSymbol = ''): StockNewsItem {
   const publishedDate = article.publishedAt
     ? new Date(article.publishedAt * 1000).toISOString()
     : '';

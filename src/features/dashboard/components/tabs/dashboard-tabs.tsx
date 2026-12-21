@@ -82,9 +82,9 @@ export function DashboardTabs({ assets, isLoading, dailyQuotes }: DashboardTabsP
         { value: "prices", label: "Precios", icon: BarChart2 },
         { value: "fundamentals", label: "Fundamentales", icon: LayoutGrid },
         { value: "correlation", label: "Correlación", icon: GitCompareArrows },
-        { value: "radar", label: "Perfiles", icon: Zap },
+        { value: "radar", label: "Radar Comparativo", icon: Zap },
         { value: "charts", label: "Evolución", icon: AreaChart },
-        { value: "summary", label: "Resumen", icon: BrainCircuit },
+        { value: "summary", label: "Síntesis IA", icon: BrainCircuit },
     ];
 
     const renderTabContent = () => {

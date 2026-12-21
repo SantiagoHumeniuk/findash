@@ -292,9 +292,29 @@ function DashboardPageContent() {
                         </div>
                         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-xs text-muted-foreground">
-                                Ejemplos: AAPL, YPF, SPY
+                                Ejemplo automático: NVDA, AMD y MSFT
                             </p>
                             <div className="flex flex-col gap-2 sm:flex-row">
+                                <Button
+                                    onClick={() => {
+                                        ['NVDA', 'AMD', 'MSFT'].slice(0, 3).forEach(addTicker);
+                                    }}
+                                    size="sm"
+                                    variant="outline"
+                                    className="w-full gap-2 sm:w-auto"
+                                >
+                                    Comparar NVDA / AMD / MSFT
+                                </Button>
+                                <Button
+                                    onClick={() => {
+                                        ['GGAL', 'BMA', 'YPF'].slice(0, 3).forEach(addTicker);
+                                    }}
+                                    size="sm"
+                                    variant="outline"
+                                    className="w-full gap-2 sm:w-auto"
+                                >
+                                    Ejemplo ADRs argentinos
+                                </Button>
                                 {holdings.length > 0 && (
                                     <Button onClick={handleLoadPortfolioTickers} size="sm" className="w-full gap-2 sm:w-auto">
                                         <Briefcase className="h-4 w-4" />

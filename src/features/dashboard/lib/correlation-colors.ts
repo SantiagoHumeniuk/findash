@@ -13,11 +13,34 @@ export function getCorrelationCellColors(
   }
 
   const strength = Math.min(1, Math.abs(value));
-  const hue = Math.round(120 * (1 - strength));
+  if (value < -0.1) {
+    const opacity = 0.12 + strength * 0.38;
+    return {
+      backgroundColor: `rgba(34, 211, 238, ${opacity})`,
+      color: 'var(--foreground)',
+      fontWeight: 'bold',
+    };
+  }
+  if (value > 0.75) {
+    const opacity = 0.16 + (strength - 0.75) * 1.2;
+    return {
+      backgroundColor: `rgba(245, 158, 11, ${Math.min(0.5, opacity)})`,
+      color: 'var(--foreground)',
+      fontWeight: 'bold',
+    };
+  }
+  if (value > 0.1) {
+    const opacity = 0.08 + strength * 0.18;
+    return {
+      backgroundColor: `rgba(99, 102, 241, ${opacity})`,
+      color: 'var(--foreground)',
+      fontWeight: 'bold',
+    };
+  }
 
   return {
-    backgroundColor: `hsl(${hue}, 90%, 55%)`,
-    color: `hsl(${hue}, 100%, 15%)`,
+    backgroundColor: 'var(--muted)',
+    color: 'var(--foreground)',
     fontWeight: 'bold',
   };
 }

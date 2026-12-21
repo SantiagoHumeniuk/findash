@@ -25,9 +25,9 @@ const COMPACT_SECTOR_LABELS: Record<string, string> = {
 /** Green or red by the size of the day's move, saturating at ±3%. */
 function heatColor(change: number | null): string {
   if (change === null) return '#475569';
-  const strength = Math.min(Math.abs(change) / 3, 1);
+  const strength = Math.min(Math.abs(change) / 5, 1);
   const hue = change >= 0 ? 152 : 350;
-  return `hsl(${hue} ${35 + strength * 45}% ${30 + strength * 8}%)`;
+  return `hsl(${hue} ${42 + strength * 48}% ${26 + strength * 10}%)`;
 }
 
 function formatMarketCap(value: number): string {
@@ -136,6 +136,9 @@ export function MarketHeatmap() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [selectedSector, setSelectedSector] = useState<string | null>(null);
+  const [movementFilter, setMovementFilter] = useState<'all' | 'up' | 'down' | 'unchanged'>('all');
+  const [marketCapFilter, setMarketCapFilter] = useState<'all' | 'mega' | 'large' | 'mid'>('all');
+  const [sizeMode, setSizeMode] = useState<'marketCap' | 'activity'>('marketCap');
   const { data, isLoading, isError } = useQuery({
     queryKey: ['market-heatmap'],
     queryFn: fetchYahooHeatmap,
@@ -150,12 +153,20 @@ export function MarketHeatmap() {
   const filteredCompanies = useMemo(() => {
     const term = search.trim().toLocaleLowerCase('es-AR');
     return companies.filter((company) => {
-      return !term
+      const matchesSearch = !term
         || company.symbol.toLocaleLowerCase('es-AR').includes(term)
         || company.name.toLocaleLowerCase('es-AR').includes(term)
         || (SECTORS[company.sector] ?? company.sector).toLocaleLowerCase('es-AR').includes(term);
+      if (!matchesSearch) return false;
+      if (movementFilter === 'up' && !(company.changePercent !== null && company.changePercent > 0)) return false;
+      if (movementFilter === 'down' && !(company.changePercent !== null && company.changePercent < 0)) return false;
+      if (movementFilter === 'unchanged' && company.changePercent !== 0) return false;
+      if (marketCapFilter === 'mega' && company.marketCap < 200_000_000_000) return false;
+      if (marketCapFilter === 'large' && (company.marketCap < 10_000_000_000 || company.marketCap >= 200_000_000_000)) return false;
+      if (marketCapFilter === 'mid' && (company.marketCap < 2_000_000_000 || company.marketCap >= 10_000_000_000)) return false;
+      return true;
     });
-  }, [companies, search]);
+  }, [companies, marketCapFilter, movementFilter, search]);
   const sectorOptions = useMemo(() => Array.from(new Set(companies.map(({ sector }) => sector))), [companies]);
   const sectorSummaries = useMemo(() => {
     const bySector = new Map<string, { marketCap: number; weightedChange: number; changeMarketCap: number; companies: number }>();
@@ -203,14 +214,24 @@ export function MarketHeatmap() {
       { up: 0, down: 0, unchanged: 0, unknown: 0 },
     )
     : movers;
+  const rankedMovers = useMemo(() => {
+    const known = filteredCompanies.filter((company) => company.changePercent !== null);
+    const gainers = [...known].sort((a, b) => (b.changePercent ?? 0) - (a.changePercent ?? 0)).slice(0, 3);
+    const losers = [...known].sort((a, b) => (a.changePercent ?? 0) - (b.changePercent ?? 0)).slice(0, 3);
+    return { gainers, losers };
+  }, [filteredCompanies]);
   const mapData = selectedSector
     ? sectorCompanies.map((company) => ({
       kind: 'company' as const,
       name: company.symbol,
       company: company.name,
       sector: company.sector,
-      size: company.marketCap,
+      size: sizeMode === 'marketCap'
+        ? company.marketCap
+        : Math.max(1, Math.abs(company.changePercent ?? 0) * 1000 + company.marketCap / 1_000_000_000),
       change: company.changePercent,
+      yearChange: company.yearChangePercent,
+      trailingPE: company.trailingPE,
     }))
     : sectorSummaries.map((sector) => ({ ...sector, kind: 'sector' as const }));
   const mapIsEmpty = selectedSector ? sectorCompanies.length === 0 : sectorSummaries.length === 0;
@@ -230,6 +251,35 @@ export function MarketHeatmap() {
               <h3 className="font-semibold">{SECTORS[selectedSector] ?? selectedSector}</h3>
               <p className="text-xs text-muted-foreground">Cada bloque es una empresa; el tamaño indica su capitalización.</p>
             </div>
+            {(movementFilter !== 'all' || marketCapFilter !== 'all' || search.trim()) && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSearch('');
+                    setMovementFilter('all');
+                    setMarketCapFilter('all');
+                  }}
+                >
+                  Limpiar filtros
+                </Button>
+              </div>
+            )}
+            {selectedSector && (
+              <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2">
+                <span className="text-xs font-medium text-muted-foreground">Tamaño de los bloques</span>
+                <div className="flex gap-1">
+                  <Button type="button" size="sm" variant={sizeMode === 'marketCap' ? 'secondary' : 'ghost'} onClick={() => setSizeMode('marketCap')}>
+                    Capitalización
+                  </Button>
+                  <Button type="button" size="sm" variant={sizeMode === 'activity' ? 'secondary' : 'ghost'} onClick={() => setSizeMode('activity')}>
+                    Actividad
+                  </Button>
+                </div>
+              </div>
+            )}
           </>
         ) : (
           <div>
@@ -238,7 +288,7 @@ export function MarketHeatmap() {
           </div>
         )}
       </div>
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.6fr)]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(14rem,1fr)_12rem_12rem_12rem]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -256,6 +306,24 @@ export function MarketHeatmap() {
             {sectorOptions.map((sector) => <SelectItem key={sector} value={sector}>{SECTORS[sector] ?? sector}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Select value={movementFilter} onValueChange={(value) => setMovementFilter(value as typeof movementFilter)}>
+          <SelectTrigger aria-label="Filtrar por movimiento"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos los movimientos</SelectItem>
+            <SelectItem value="up">Solo subas</SelectItem>
+            <SelectItem value="down">Solo bajas</SelectItem>
+            <SelectItem value="unchanged">Sin cambio</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={marketCapFilter} onValueChange={(value) => setMarketCapFilter(value as typeof marketCapFilter)}>
+          <SelectTrigger aria-label="Filtrar por capitalización"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Toda capitalización</SelectItem>
+            <SelectItem value="mega">Mega cap</SelectItem>
+            <SelectItem value="large">Large cap</SelectItem>
+            <SelectItem value="mid">Mid cap</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg bg-muted/40 px-3 py-2 text-xs" aria-live="polite">
         <span className="font-medium">{visibleCompanies.length} {selectedSector ? 'empresas en el sector' : 'empresas representadas'}</span>
@@ -264,6 +332,39 @@ export function MarketHeatmap() {
         <span className="text-muted-foreground">{activeMovers.unchanged} sin cambio</span>
         {activeMovers.unknown > 0 && <span className="text-muted-foreground">{activeMovers.unknown} sin dato</span>}
       </div>
+      <div className="overflow-hidden rounded-lg border bg-card">
+        <div className="flex h-2 w-full" aria-label="Amplitud del mercado">
+          <span className="bg-emerald-500" style={{ width: `${activeMovers.up / Math.max(1, visibleCompanies.length) * 100}%` }} />
+          <span className="bg-slate-400" style={{ width: `${activeMovers.unchanged / Math.max(1, visibleCompanies.length) * 100}%` }} />
+          <span className="bg-rose-500" style={{ width: `${activeMovers.down / Math.max(1, visibleCompanies.length) * 100}%` }} />
+        </div>
+      </div>
+      {rankedMovers.gainers.length > 0 && (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Top subas</p>
+            <div className="space-y-1.5">
+              {rankedMovers.gainers.map((company) => (
+                <button key={company.symbol} type="button" className="flex w-full items-center justify-between rounded-md px-1 py-1 text-left hover:bg-emerald-500/10" onClick={() => void navigate(`/asset/${company.symbol}`)}>
+                  <span className="text-sm font-medium">{company.symbol}</span>
+                  <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">+{(company.changePercent ?? 0).toFixed(2)}%</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="rounded-lg border border-rose-500/20 bg-rose-500/5 p-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-400">Top bajas</p>
+            <div className="space-y-1.5">
+              {rankedMovers.losers.map((company) => (
+                <button key={company.symbol} type="button" className="flex w-full items-center justify-between rounded-md px-1 py-1 text-left hover:bg-rose-500/10" onClick={() => void navigate(`/asset/${company.symbol}`)}>
+                  <span className="text-sm font-medium">{company.symbol}</span>
+                  <span className="text-sm font-bold text-rose-700 dark:text-rose-400">{(company.changePercent ?? 0).toFixed(2)}%</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
       {mapIsEmpty ? (
         <p className="py-12 text-center text-sm text-muted-foreground">
           {selectedSector
@@ -295,6 +396,8 @@ export function MarketHeatmap() {
                     change?: number | null;
                     size?: number;
                     marketCap?: number;
+                    yearChange?: number | null;
+                    trailingPE?: number | null;
                   } | undefined;
                   if (!active || !item?.name) return null;
                   const itemSector = item.sector ?? selectedSector ?? '';
@@ -307,6 +410,8 @@ export function MarketHeatmap() {
                       {item.kind === 'sector' && <p>{item.companyCount} empresas principales</p>}
                       {item.kind === 'company' && <p className="text-muted-foreground">{SECTORS[itemSector] ?? itemSector}</p>}
                       {item.change != null && <p>{item.change > 0 ? '+' : ''}{item.change.toFixed(2)}% hoy</p>}
+                      {item.yearChange != null && <p>{item.yearChange > 0 ? '+' : ''}{item.yearChange.toFixed(2)}% en 52 semanas</p>}
+                      {item.trailingPE != null && <p>P/E TTM: {item.trailingPE.toFixed(1)}x</p>}
                       {(item.marketCap ?? item.size) != null && <p>Capitalización: {formatMarketCap(item.marketCap ?? item.size ?? 0)}</p>}
                     </div>
                   );

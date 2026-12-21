@@ -163,7 +163,7 @@ function BlogListPage() {
           <div className="max-w-3xl">
             <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
               <Newspaper className="size-4" aria-hidden="true" />
-              Findash / Cuaderno de mercados
+              FinDash / Cuaderno de mercados
             </p>
             <h1 className="text-3xl font-bold leading-[1.08] sm:text-5xl">
               El mercado, <span className="text-primary">explicado con criterio.</span>

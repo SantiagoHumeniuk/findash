@@ -953,6 +953,56 @@ async function fetchNews(query: string, count: number): Promise<unknown[]> {
   return Array.isArray(payload?.news) ? payload.news : [];
 }
 
+function decodeXmlEntities(value: string): string {
+  return value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+}
+
+function getXmlTag(xml: string, tag: string): string {
+  const match = xml.match(new RegExp(`<${tag}(?:[^>]*)>([\\s\\S]*?)<\\/${tag}>`, "i"));
+  return match ? decodeXmlEntities(match[1].trim()) : "";
+}
+
+/** Keyless fallback source for public market headlines when Yahoo returns no articles. */
+async function fetchGoogleNews(query: string, count: number): Promise<unknown[]> {
+  const url = new URL("https://news.google.com/rss/search");
+  url.searchParams.set("q", query);
+  url.searchParams.set("hl", "es-419");
+  url.searchParams.set("gl", "AR");
+  url.searchParams.set("ceid", "AR:es-419");
+  const response = await fetch(url, { headers: { "User-Agent": "FinDash/1.0" }, signal: AbortSignal.timeout(8_000) });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`Google News respondió HTTP ${response.status}`);
+  }
+  const xml = await response.text();
+  const ticker = /^[A-Z0-9.^=-]{1,15}$/.test(query.toUpperCase()) ? [query.toUpperCase()] : [];
+  return Array.from(xml.matchAll(/<item>([\s\S]*?)<\/item>/gi))
+    .slice(0, count)
+    .flatMap((match) => {
+      const title = getXmlTag(match[1], "title");
+      const link = getXmlTag(match[1], "link");
+      if (!title || !link) return [];
+      const sourceMatch = match[1].match(/<source[^>]*>([\s\S]*?)<\/source>/i);
+      const publisher = sourceMatch ? decodeXmlEntities(sourceMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim()) : "Google News";
+      const publishedAt = getXmlTag(match[1], "pubDate");
+      const timestamp = Date.parse(publishedAt);
+      return [{
+        title,
+        link,
+        publisher,
+        publishedAt: Number.isFinite(timestamp) ? timestamp / 1000 : null,
+        image: "",
+        relatedTickers: ticker,
+      }];
+    });
+}
+
 async function fetchScreener(
   screenId: "day_gainers" | "day_losers" | "most_actives",
   count: number,
@@ -1001,7 +1051,7 @@ function normalizeNewsResult(value: unknown): Record<string, unknown> | null {
     title,
     url,
     publisher: getString(article.publisher) ?? "Yahoo Finance",
-    publishedAt: getNumber(article.providerPublishTime),
+    publishedAt: getNumber(article.providerPublishTime) ?? getNumber(article.publishedAt),
     image,
     relatedTickers,
   };
@@ -1370,11 +1420,25 @@ serve(async (request) => {
         if (query.length < 1 || query.length > 120) {
           return badRequest("La búsqueda de noticias debe tener entre 1 y 120 caracteres");
         }
-        const { data, cachedAt } = await withCache(`yahoo:news:${query.toLowerCase()}:${count}`, 15 * 60 * 1000, async () =>
-          (await fetchNews(query, count)).flatMap((item) => {
+        const { data, cachedAt } = await withCache(`news:${query.toLowerCase()}:${count}`, 15 * 60 * 1000, async () => {
+          let articles: unknown[] = [];
+          try {
+            articles = await fetchNews(query, count);
+          } catch (error) {
+            console.warn("Yahoo news request failed; using Google News fallback:", error);
+          }
+          if (articles.length === 0) {
+            try {
+              articles = await fetchGoogleNews(query, count);
+            } catch (error) {
+              console.warn("Google News fallback failed:", error);
+            }
+          }
+          return articles.flatMap((item) => {
             const normalized = normalizeNewsResult(item);
             return normalized ? [normalized] : [];
-          }));
+          });
+        });
         return jsonResponse({ news: data, cachedAt });
       }
 

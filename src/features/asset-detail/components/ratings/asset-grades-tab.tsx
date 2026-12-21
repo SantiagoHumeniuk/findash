@@ -8,6 +8,7 @@ import type { AssetData } from '../../../../types/dashboard';
 import { formatPrice } from '../../lib/asset-formatters';
 import { Progress } from '../../../../components/ui/progress';
 import { Button } from '../../../../components/ui/button';
+import { calculateTargetPotential } from '../../../../utils/financial-target';
 
 interface AssetGradesTabProps {
   asset: AssetData;
@@ -86,9 +87,7 @@ export function AssetGradesTab({ asset, onRefreshAssetData, isRefreshing }: Asse
     : recentQuarterCount > 0 && recentQuarterTarget > 0
       ? `Último trimestre · ${recentQuarterCount} objetivos`
       : 'Consenso disponible';
-  const potential = currentPrice > 0 && targetPrice > 0
-    ? ((targetPrice - currentPrice) / currentPrice) * 100
-    : null;
+  const potential = calculateTargetPotential(currentPrice, targetPrice);
   const rangeLow = priceTargetConsensus?.targetLow ?? 0;
   const rangeHigh = priceTargetConsensus?.targetHigh ?? 0;
   const targetRangePosition = rangeHigh > rangeLow

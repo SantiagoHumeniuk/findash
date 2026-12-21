@@ -25,13 +25,20 @@ interface CorrelationMatrixProps {
 // --- Helper: Convertir Historial OHLCV a Retornos Diarios alineados ---
 function alignAndCalculateReturns(
     historyA: { date: string; close: number }[],
-    historyB: { date: string; close: number }[]
+    historyB: { date: string; close: number }[],
+    cutoffDate?: Date,
 ): { returnsA: number[], returnsB: number[] } | null {
     if (!historyA || !historyB || historyA.length < 2 || historyB.length < 2) return null;
 
+    const inWindow = (date: string) => {
+        if (!cutoffDate) return true;
+        const parsed = new Date(date);
+        return Number.isFinite(parsed.getTime()) && parsed >= cutoffDate;
+    };
+
     // Crear mapas para acceso rápido por fecha (YYYY-MM-DD)
-    const mapA = new Map(historyA.map(h => [h.date.split('T')[0], h.close]));
-    const mapB = new Map(historyB.map(h => [h.date.split('T')[0], h.close]));
+    const mapA = new Map(historyA.filter(h => inWindow(h.date)).map(h => [h.date.split('T')[0], h.close]));
+    const mapB = new Map(historyB.filter(h => inWindow(h.date)).map(h => [h.date.split('T')[0], h.close]));
 
     // Encontrar fechas comunes
     const commonDates = historyA
@@ -70,10 +77,18 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
     const { theme } = useTheme();
     const { hasAccess: canExportPdf, upgradeMessage } = usePlanFeature('exportPdf');
     const [mobileSymbol, setMobileSymbol] = useState(assets[0]?.profile.symbol ?? "");
+    const [period, setPeriod] = useState<'1M' | '3M' | '6M' | '1A' | '3A'>('1A');
 
     const correlationMatrix = useMemo(() => {
         const matrix: (number | null)[][] = [];
         if (assets.length < 2) return [];
+        const latestTimestamp = Math.max(...assets.flatMap(asset =>
+            asset.historicalReturns.map(point => new Date(point.date).getTime()).filter(Number.isFinite)
+        ));
+        const periodDays: Record<typeof period, number> = { '1M': 30, '3M': 92, '6M': 183, '1A': 365, '3A': 1095 };
+        const cutoffDate = Number.isFinite(latestTimestamp)
+            ? new Date(latestTimestamp - periodDays[period] * 24 * 60 * 60 * 1000)
+            : undefined;
 
         for (let i = 0; i < assets.length; i++) {
             matrix[i] = [];
@@ -84,7 +99,8 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
                     // Calcular solo el triángulo superior y espejar para optimizar
                     const aligned = alignAndCalculateReturns(
                         assets[i].historicalReturns,
-                        assets[j].historicalReturns
+                        assets[j].historicalReturns,
+                        cutoffDate,
                     );
 
                     if (aligned && aligned.returnsA.length > 10) { // Mínimo 10 puntos en común
@@ -99,7 +115,22 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
             }
         }
         return matrix;
-    }, [assets]);
+    }, [assets, period]);
+    const correlationInsights = useMemo(() => {
+        const pairs: { a: string; b: string; value: number }[] = [];
+        for (let i = 0; i < assets.length; i++) {
+            for (let j = i + 1; j < assets.length; j++) {
+                const value = correlationMatrix[i]?.[j];
+                if (typeof value === 'number' && Number.isFinite(value)) {
+                    pairs.push({ a: assets[i].profile.symbol, b: assets[j].profile.symbol, value });
+                }
+            }
+        }
+        if (pairs.length === 0) return null;
+        const concentration = pairs.reduce((highest, pair) => pair.value > highest.value ? pair : highest, pairs[0]);
+        const diversification = pairs.reduce((lowest, pair) => pair.value < lowest.value ? pair : lowest, pairs[0]);
+        return { concentration, diversification };
+    }, [assets, correlationMatrix]);
     const selectedMobileIndex = Math.max(0, assets.findIndex(asset => asset.profile.symbol === mobileSymbol));
     const selectedMobileAsset = assets[selectedMobileIndex];
 
@@ -156,7 +187,7 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
                         <div>
                             <CardTitle className="text-lg sm:text-xl">Matriz de Correlación</CardTitle>
                             <CardDescription className="text-xs sm:text-sm">
-                                Verde: relación lineal débil. Rojo: correlación intensa; el signo indica si se mueven en la misma dirección (+) o en direcciones opuestas (−).
+                                Pearson sobre retornos diarios porcentuales. Una correlación positiva alta puede indicar concentración, no una señal positiva de rendimiento.
                             </CardDescription>
                         </div>
                     </div>
@@ -190,12 +221,34 @@ export const CorrelationMatrix = React.memo(function CorrelationMatrix({ assets 
                 </div>
             </CardHeader>
             <CardContent className="p-4 sm:p-6">
+                <div className="mb-4 flex items-center gap-3">
+                    <span className="text-xs font-medium text-muted-foreground">Período</span>
+                    <Select value={period} onValueChange={(value) => setPeriod(value as typeof period)}>
+                        <SelectTrigger aria-label="Período de correlación" className="h-9 w-[92px]">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {(['1M', '3M', '6M', '1A', '3A'] as const).map((option) => (
+                                <SelectItem key={option} value={option}>{option}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+                {correlationInsights && (
+                    <div className="mb-4 grid gap-2 sm:grid-cols-2">
+                        <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs">
+                            Mayor riesgo de concentración: <strong>{correlationInsights.concentration.a} / {correlationInsights.concentration.b}</strong> (r = {correlationInsights.concentration.value.toFixed(2)})
+                        </div>
+                        <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-xs">
+                            Mejor diversificación: <strong>{correlationInsights.diversification.a} / {correlationInsights.diversification.b}</strong> (r = {correlationInsights.diversification.value.toFixed(2)})
+                        </div>
+                    </div>
+                )}
                 <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
-                    <span className="font-medium">Intensidad:</span>
-                    <span>Débil</span>
-                    <div className="h-2 w-24 rounded-full bg-gradient-to-r from-emerald-500 via-yellow-400 to-red-600" aria-hidden="true" />
-                    <span>Fuerte</span>
-                    <span className="basis-full sm:basis-auto">Un rojo intenso puede ser correlación positiva o inversa; mirá el valor para distinguirlas.</span>
+                    <span className="font-medium">Escala:</span>
+                    <span>Negativa</span>
+                    <div className="h-2 w-24 rounded-full bg-gradient-to-r from-cyan-500 via-slate-400 to-amber-500" aria-hidden="true" />
+                    <span>Positiva alta</span>
                 </div>
                 <div className="space-y-3 sm:hidden">
                     <Select value={selectedMobileAsset?.profile.symbol ?? ""} onValueChange={setMobileSymbol}>

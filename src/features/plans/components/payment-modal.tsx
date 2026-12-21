@@ -207,7 +207,7 @@ export function PaymentModal({ isOpen, onClose, plan, onSuccess }: PaymentModalP
               <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
                   <span className="text-xs font-medium text-muted-foreground">Destinatario del pago</span>
-                  <p className="text-base font-bold text-foreground">Findash {planName}</p>
+                  <p className="text-base font-bold text-foreground">FinDash {planName}</p>
                   <p className="text-xs text-muted-foreground">
                     ${planPrice.toLocaleString('es-AR')} ARS · pago mediante Mercado Pago
                   </p>

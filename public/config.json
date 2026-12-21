@@ -191,7 +191,7 @@
   },
   "infoPage": {
     "hero": {
-      "title": "Findash: Analiza con confianza.",
+      "title": "FinDash: Compará acciones y armá tu cartera con datos.",
       "subtitle": "Visualiza el mercado, compara activos y toma decisiones informadas con herramientas de nivel profesional, diseñadas para ser intuitivas.",
       "cta": {
         "loggedIn": "Ir al Dashboard",
@@ -220,7 +220,7 @@
         {
           "icon": "Brain",
           "title": "Resumen Inteligente con IA",
-          "description": "Nuestra IA analiza todos los indicadores y te dice qué acción destaca en cada métrica con un veredicto."
+          "description": "Nuestra IA analiza los indicadores disponibles y presenta una síntesis comparativa por categoría."
         },
         {
           "icon": "Newspaper",
@@ -240,34 +240,9 @@
       ]
     },
     "testimonial": {
-      "title": "Lo que dicen nuestros usuarios",
-      "subtitle": "Historias reales de inversores que han transformado su análisis financiero con FinDash.",
-      "opinions": [
-        {
-          "name": "María López",
-          "role": "Inversora Individual",
-          "avatar": "https://randomuser.me/api/portraits/women/1.jpg",
-          "comment": "FinDash ha revolucionado la forma en que analizo mis inversiones. La matriz de correlación y el gráfico radar me permiten comparar acciones de manera rápida y efectiva. ¡No sé cómo viví sin ello!"
-        },
-        {
-          "name": "Carlos Martínez",
-          "role": "Asesor Financiero",
-          "avatar": "https://github.com/leerob.png",
-          "comment": "La matriz de correlación y el gráfico radar me permiten tomar decisiones informadas rápidamente. ¡Es una herramienta imprescindible para mi trabajo diario con clientes!"
-        },
-        {
-          "name": "Ana García",
-          "role": "Estudiante de Finanzas",
-          "avatar": "https://github.com/evilrabbit.png",
-          "comment": "Ha sido una herramienta invaluable en mi aprendizaje. La interfaz es intuitiva y las funciones de análisis son potentes. ¡Recomiendo FinDash a todos mis compañeros!"
-        },
-        {
-          "name": "Luis Fernández",
-          "role": "Inversor a Largo Plazo",
-          "avatar": "https://randomuser.me/api/portraits/men/1.jpg",
-          "comment": "FinDash me ha ayudado a optimizar mi cartera de inversiones. Las herramientas de análisis son de primera y me permiten tomar decisiones informadas."
-        }
-      ]
+      "title": "Cobertura técnica",
+      "subtitle": "Indicadores del motor de datos.",
+      "opinions": []
     },
     "finalCta": {
       "title": "Lleva tu análisis al siguiente nivel.",

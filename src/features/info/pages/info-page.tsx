@@ -1,25 +1,23 @@
 // src/features/info/pages/info-page.tsx
 
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../../hooks/use-auth';
 import { useConfig } from '../../../hooks/use-config';
 import { isInfoPageConfig } from '../lib/type-guards';
-import { HeroSection } from '../components/hero-section';
-import { FeaturesSection } from '../components/features-section';
-import { TestimonialsSection } from '../components/testimonials-section';
-import { FinalCtaSection } from '../components/final-cta-section';
+import { Button } from '../../../components/ui/button';
+import { LandingPreview } from '../components/landing-preview';
+import { LandingBento } from '../components/landing-bento';
+import { LandingMetrics } from '../components/landing-metrics';
+import { PlansSection } from '../components/plans-section';
+import { LandingFooter } from '../components/landing-footer';
+import { LandingWidgets } from '../components/landing-widgets';
 
 /**
- * Página de información/landing de la aplicación.
- * Orquesta cuatro secciones principales: Hero, Features, Testimonials y Final CTA.
- * 
- * El contenido de cada sección se carga dinámicamente desde `config.json`,
- * lo que permite actualizar textos, características y testimonios sin modificar código.
- * 
- * @remarks
- * - Utiliza type guards para validar la configuración antes de renderizar
- * - Muestra diferentes CTAs dependiendo del estado de autenticación del usuario
- * - Todas las secciones son modulares y reutilizables
+ * Página pública principal de FinDash.
+ *
+ * Presenta una vista previa interactiva, las herramientas nucleares, cobertura
+ * técnica, planes transparentes y el cierre legal requerido.
  */
 const InfoPage: React.FC = () => {
   const { user } = useAuth();
@@ -35,39 +33,51 @@ const InfoPage: React.FC = () => {
     return <div className="p-4">Cargando...</div>;
   }
 
-  const infoPage = infoPageRaw;
   const isLoggedIn = !!user;
 
   return (
-    <div className="flex flex-col gap-12 pt-6">
-      {/* Sección Hero con título principal y CTA */}
-      <HeroSection
-        title={infoPage.hero.title}
-        subtitle={infoPage.hero.subtitle}
-        ctaText={isLoggedIn ? infoPage.hero.cta.loggedIn : infoPage.hero.cta.loggedOut}
-        ctaLink={isLoggedIn ? "/dashboard" : "/register"}
-      />
+    <div className="flex flex-col">
+      <section id="como-funciona" className="mx-auto grid min-h-[680px] max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 md:py-20 lg:grid-cols-2 lg:px-8">
+        <div>
+          <div className="mb-6 inline-flex rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+            ✨ Nuevo: Comparador Radar + Síntesis con IA para acciones y CEDEARs
+          </div>
+          <h1 className="text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+            FinDash: Compará acciones y armá tu cartera con datos, no con intuición.
+          </h1>
+          <p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
+            Analizá múltiplos fundamentales, medí la correlación real de tus activos y obtené síntesis comparativas con IA en segundos. Pensado para inversores que buscan claridad profesional.
+          </p>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Button size="lg" asChild>
+              <Link to={isLoggedIn ? '/dashboard' : '/register'}>Crear cuenta gratis</Link>
+            </Button>
+            <Button size="lg" variant="outline" asChild>
+              <a href="#demo-en-vivo">Probar demo en vivo</a>
+            </Button>
+          </div>
+        </div>
+        <LandingPreview />
+      </section>
 
-      {/* Sección de Características */}
-      <FeaturesSection
-        title={infoPage.features.title}
-        subtitle={infoPage.features.subtitle}
-        features={infoPage.features.items}
-      />
+      <LandingWidgets />
+      <LandingBento />
+      <LandingMetrics />
+      <PlansSection />
 
-      <TestimonialsSection
-        title={infoPage.testimonial.title}
-        subtitle={infoPage.testimonial.subtitle}
-        testimonials={infoPage.testimonial.opinions}
-      />
+      <section className="px-4 py-16 sm:px-6 sm:py-20">
+        <div className="mx-auto max-w-3xl rounded-2xl border border-primary/20 bg-primary/[0.04] p-8 text-center sm:p-12">
+          <h2 className="text-3xl font-bold sm:text-4xl">Llevá tu análisis bursátil al siguiente nivel.</h2>
+          <p className="mx-auto mt-4 max-w-2xl text-muted-foreground">
+            Creá tu cuenta gratuita en menos de un minuto y empezá a evaluar tu cartera con datos objetivos.
+          </p>
+          <Button size="lg" asChild className="mt-7">
+            <Link to={isLoggedIn ? '/dashboard' : '/register'}>Crear Cuenta Gratis</Link>
+          </Button>
+        </div>
+      </section>
 
-      {/* CTA Final para conversión */}
-      <FinalCtaSection
-        title={infoPage.finalCta.title}
-        subtitle={infoPage.finalCta.subtitle}
-        ctaText={isLoggedIn ? infoPage.finalCta.cta.loggedIn : infoPage.finalCta.cta.loggedOut}
-        ctaLink={isLoggedIn ? "/dashboard" : "/register"}
-      />
+      <LandingFooter />
     </div>
   );
 };

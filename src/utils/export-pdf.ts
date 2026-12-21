@@ -141,7 +141,7 @@ async function addWatermarkToPages(pdf: WatermarkPdf, pageWidth: number, pageHei
         pdf.addImage(logo, 'PNG', pageWidth / 2 - 26, pageHeight / 2 - 17, 34, 25, undefined, 'FAST', -20);
         pdf.setFontSize(30);
         pdf.setTextColor(232, 232, 232);
-        pdf.text('Findash', pageWidth / 2 + 16, pageHeight / 2 + 5, { align: 'center', angle: -20 });
+        pdf.text('FinDash', pageWidth / 2 + 16, pageHeight / 2 + 5, { align: 'center', angle: -20 });
     }
 }
 

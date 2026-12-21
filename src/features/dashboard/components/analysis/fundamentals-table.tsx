@@ -27,6 +27,19 @@ interface FundamentalsTableProps {
     assets: AssetData[];
 }
 
+function isFinancialAsset(asset: AssetData): boolean {
+    return /financial|bank|banco|credit|fintech|payment/i.test(
+        `${asset.profile.sector ?? ''} ${asset.profile.industry ?? ''}`,
+    );
+}
+
+function getPeriodLabel(key: string): string {
+    if (['epsForward', 'forwardPER'].includes(key)) return 'Forward';
+    if (['epsTTM', 'roe', 'roa', 'roic', 'evToEbitda', 'evToSales', 'pfc_ratio', 'fcfYield', 'netDebtToEBITDA'].includes(key)) return 'TTM';
+    if (['debtToEquity', 'currentRatio', 'grossMargin', 'operatingMargin'].includes(key)) return 'MRQ';
+    return 'Disponible';
+}
+
 // --- Estructura para las Secciones ---
 const indicatorSections = [
     {
@@ -238,7 +251,9 @@ export const FundamentalsTable = React.memo(function FundamentalsTable({ assets 
             const values: Record<string, number | null> = {};
             indicatorSections.forEach(section => {
                 section.keys.forEach(key => {
-                    values[key] = resolveIndicatorValue(asset, key);
+                    const notApplicableForFinancial = isFinancialAsset(asset)
+                        && ['evToEbitda', 'evToSales', 'debtToEquity', 'netDebtToEBITDA', 'currentRatio'].includes(key);
+                    values[key] = notApplicableForFinancial ? null : resolveIndicatorValue(asset, key);
                 });
             });
             return {
@@ -338,7 +353,7 @@ export const FundamentalsTable = React.memo(function FundamentalsTable({ assets 
                         <div>
                             <CardTitle className="text-lg sm:text-xl">Indicadores Fundamentales</CardTitle>
                             <CardDescription className="text-xs sm:text-sm">
-                                Comparativa detallada de las métricas disponibles.
+                                Comparativa detallada · TTM: últimos 12 meses · MRQ: último trimestre · Forward: estimado.
                             </CardDescription>
                         </div>
                     </div>
@@ -415,6 +430,7 @@ export const FundamentalsTable = React.memo(function FundamentalsTable({ assets 
                                                         <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-3">
                                                             <span className="min-w-0 text-sm font-medium leading-snug" title={config.explanation}>
                                                                 {config.label}
+                                                                <span className="ml-1 text-[10px] text-muted-foreground">{getPeriodLabel(key)}</span>
                                                             </span>
                                                             <span className={`max-w-[48vw] break-words text-right text-sm font-semibold ${getIndicatorStatusClass(getIndicatorStatus(key, config, value, mobileAsset.asset))}`}>
                                                                 {formatValue(config, value, mobileAsset.currency) || "—"}
@@ -445,7 +461,7 @@ export const FundamentalsTable = React.memo(function FundamentalsTable({ assets 
                                                         <TableRow key={key}>
                                                             <TableCell className="font-medium text-xs sm:text-sm">
                                                                 <div className="flex items-center gap-1.5 sm:gap-2">
-                                                                    <span className="whitespace-nowrap">{config.label}</span>
+                                                                    <span className="whitespace-nowrap">{config.label} <span className="text-[10px] text-muted-foreground">{getPeriodLabel(key)}</span></span>
                                                                     <TooltipProvider delayDuration={0}>
                                                                         <Tooltip>
                                                                             <TooltipTrigger asChild>

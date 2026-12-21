@@ -15,6 +15,7 @@ import { motion, AnimatePresence, type Variants } from "framer-motion";
 import WinnerCard from "./summary/winner-card";
 import CategoryLeaders from "./summary/category-leaders";
 import RankingList from "./summary/ranking-list";
+import { calculateTargetPotential } from "../../../../utils/financial-target";
 
 interface SummaryAnalysisProps {
     assets: AssetData[];
@@ -129,7 +130,7 @@ function PanoramicOverview({ profiles, totalAssets }: { profiles: AssetProfile[]
                                     <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 text-primary" />
                                 </div>
                                 <div>
-                                    <CardTitle className="text-lg sm:text-xl heading-premium">Panorama General</CardTitle>
+                                    <CardTitle className="text-lg sm:text-xl heading-premium">Síntesis Comparativa IA</CardTitle>
                                     <CardDescription className="text-xs sm:text-sm">
                                         Lectura orientativa de {totalAssets} activos con datos disponibles
                                     </CardDescription>
@@ -416,7 +417,7 @@ export default function SummaryAnalysis({ assets, indicatorConfig }: SummaryAnal
                 trailingPE: asset.quote?.pe && asset.quote.pe > 0 ? asset.quote.pe : null,
                 forwardPE: asset.quote?.forwardPE && asset.quote.forwardPE > 0 ? asset.quote.forwardPE : null,
                 forwardEPS: asset.quote?.forwardEPS && asset.quote.forwardEPS > 0 ? asset.quote.forwardEPS : null,
-                targetUpsidePct: price !== null && target !== null ? ((target / price) - 1) * 100 : null,
+                targetUpsidePct: calculateTargetPotential(price, target),
                 verdict: summary.verdict,
                 verdictText: summary.verdictText,
             };
@@ -433,7 +434,7 @@ export default function SummaryAnalysis({ assets, indicatorConfig }: SummaryAnal
                 <CardHeader className="flex flex-row items-center gap-2 sm:gap-3 p-4 sm:p-6">
                     <BrainCircuit className="w-5 h-5 sm:w-6 sm:h-6 text-primary" />
                     <div>
-                        <CardTitle className="text-lg sm:text-xl">Resumen de señales</CardTitle>
+                        <CardTitle className="text-lg sm:text-xl">Síntesis Comparativa IA</CardTitle>
                         <CardDescription className="text-xs sm:text-sm">
                             Puntaje orientativo basado en los datos disponibles; no es una recomendación de inversión.
                         </CardDescription>
@@ -518,6 +519,9 @@ export default function SummaryAnalysis({ assets, indicatorConfig }: SummaryAnal
                     <RankingList rankedAssets={analysis.rankedAssets} />
                 </motion.div>
             )}
+            <p className="text-center text-xs text-muted-foreground">
+                Síntesis generada sobre datos fundamentales disponibles al momento de consulta. No constituye recomendación de inversión.
+            </p>
         </motion.section>
     );
 }

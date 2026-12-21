@@ -24,6 +24,7 @@ import { PortfolioSkeleton } from './features/portfolio/components/skeleton/port
 import { AssetDetailSkeleton } from './features/asset-detail/components/skeleton/asset-detail-skeleton.tsx';
 import { SuspenseFallback } from './components/suspense';
 import { ErrorBoundary } from './components/error-boundary';
+import { MarketingLayout } from './components/layouts/marketing-layout';
 
 // Importación de los guardianes de rutas
 import { ProtectedRoute } from './features/auth/components/protected-route.tsx';
@@ -66,13 +67,21 @@ const MyBlogsPage = React.lazy(() => import('./features/blog/pages/my-blogs-page
 const BookmarkedBlogsPage = React.lazy(() => import('./features/blog/pages/bookmarked-blogs-page.tsx'));
 const ContactPage = React.lazy(() => import('./features/contact/pages/contact-page.tsx'));
 const PlansPage = React.lazy(() => import('./features/plans/pages/plans-page.tsx'));
+const LegalPage = React.lazy(() => import('./features/info/pages/legal-page.tsx'));
 
 const router = createBrowserRouter([
+    {
+        element: <MarketingLayout />,
+        children: [
+            { index: true, element: <Suspense fallback={<PageSkeleton />}><InfoPage /></Suspense> },
+            { path: "terminos", element: <Suspense fallback={<PageSkeleton />}><LegalPage title="Términos y condiciones" document="terms" /></Suspense> },
+            { path: "privacidad", element: <Suspense fallback={<PageSkeleton />}><LegalPage title="Política de privacidad" document="privacy" /></Suspense> },
+        ],
+    },
     {
         element: <App />,
         children: [
             // --- Ruta Pública General ---
-            { index: true, element: <Suspense fallback={<PageSkeleton />}><InfoPage /></Suspense> },
             // Público para atraer visitantes desde buscadores.
             {
                 path: "asset/:symbol",

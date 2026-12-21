@@ -13,12 +13,14 @@ import { Input } from '../../../components/ui/input';
 import { Label } from '../../../components/ui/label';
 import { PageHeader } from '../../../components/ui/page-header';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
+import { Checkbox } from '../../../components/ui/checkbox';
 import { useAssetLogos } from '../../../hooks/use-asset-logos';
 import { useAuth } from '../../../hooks/use-auth';
 import { usePlanFeature } from '../../../hooks/use-plan-feature';
 import { UpgradeHint } from '../../../components/shared/upgrade-hint';
 import { fetchYahooScreener, type YahooScreenerFilter } from '../../../services/api/yahoo-finance-api';
 import { SECTORS } from '../lib/sectors';
+import { getCedearMetadata } from '../../../data/cedears';
 
 const PAGE_SIZE = 25;
 const FREE_RESULTS = 10;
@@ -58,9 +60,10 @@ interface ScreenState {
   limits: Limits;
   sortField: string;
   sortDescending: boolean;
+  onlyCedears: boolean;
 }
 
-const EMPTY_STATE: ScreenState = { region: 'us', sector: 'all', limits: {}, sortField: 'marketCap', sortDescending: true };
+const EMPTY_STATE: ScreenState = { region: 'us', sector: 'all', limits: {}, sortField: 'marketCap', sortDescending: true, onlyCedears: false };
 
 const PRESETS: { name: string; description: string; state: Partial<ScreenState> }[] = [
   {
@@ -211,7 +214,7 @@ function ScreenerTable() {
       size: fullAccess ? PAGE_SIZE : FREE_RESULTS,
     }),
   });
-  const rows = data?.rows ?? [];
+  const rows = (data?.rows ?? []).filter((row) => !applied.onlyCedears || getCedearMetadata(row.symbol) !== null);
   const total = data?.total ?? 0;
   const logos = useAssetLogos(rows.map((row) => row.symbol));
 
@@ -291,6 +294,13 @@ function ScreenerTable() {
               </Select>
             </div>
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={draft.onlyCedears}
+              onCheckedChange={(checked) => setDraft((current) => ({ ...current, onlyCedears: checked === true }))}
+            />
+            Solo activos con CEDEAR
+          </label>
           <details className="rounded-md border px-3 py-2">
             <summary className="cursor-pointer text-sm font-medium">Filtros y orden avanzado</summary>
             <div className="space-y-4 pt-4">
