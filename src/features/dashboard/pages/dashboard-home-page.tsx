@@ -11,7 +11,7 @@ export default function DashboardHomePage() {
       <PageHeader
         icon={<Home className="size-8 text-primary" />}
         title="Inicio"
-        description="Tus activos y novedades del mercado en un solo lugar."
+        description="Tu watchlist, cartera, alertas y mercados en un solo lugar."
       />
       <DashboardWidgetsBoard />
     </div>
