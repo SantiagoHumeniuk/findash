@@ -45,6 +45,7 @@ const AlertsPage = React.lazy(() => import('./features/alerts/pages/alerts-page.
 const UnsubscribePage = React.lazy(() => import('./features/alerts/pages/unsubscribe-page.tsx'));
 const DailyPage = React.lazy(() => import('./features/daily/pages/daily-page.tsx'));
 const DashboardPage = React.lazy(() => import('./features/dashboard/pages/dashboard-page.tsx'));
+const DashboardHomePage = React.lazy(() => import('./features/dashboard/pages/dashboard-home-page.tsx'));
 const AssetDetailPage = React.lazy(() => import('./features/asset-detail/pages/asset-detail-page.tsx'));
 const PortfolioPage = React.lazy(() => import('./features/portfolio/pages/portfolio-page.tsx'));
 const BondsPage = React.lazy(() => import('./features/bonds/pages/bonds-page.tsx'));
@@ -175,6 +176,16 @@ const router = createBrowserRouter([
             {
                 element: <ProtectedRoute />,
                 children: [
+                    {
+                        path: "inicio",
+                        element: (
+                            <ErrorBoundary level="feature" featureName="Dashboard Home">
+                                <Suspense fallback={<DashboardSkeleton />}>
+                                    <DashboardHomePage />
+                                </Suspense>
+                            </ErrorBoundary>
+                        )
+                    },
                     {
                         path: "alertas",
                         element: (

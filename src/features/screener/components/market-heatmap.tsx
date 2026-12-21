@@ -10,6 +10,10 @@ import { Input } from '../../../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { fetchYahooHeatmap } from '../../../services/api/yahoo-finance-api';
 import { SECTORS } from '../lib/sectors';
+import { S_AND_P_500_LEADERS } from '../../market-movers/services/market-movers-service';
+
+const POPULAR_SYMBOLS = new Set<string>(S_AND_P_500_LEADERS);
+const MIN_MAP_MARKET_CAP = 2_000_000_000;
 
 const COMPACT_SECTOR_LABELS: Record<string, string> = {
   'Financial Services': 'Finanzas',
@@ -22,12 +26,13 @@ const COMPACT_SECTOR_LABELS: Record<string, string> = {
   Utilities: 'Servicios',
 };
 
-/** Green or red by the size of the day's move, saturating at ±3%. */
+/** Bright green or red by the size of the day's move, saturating at ±3%. */
 function heatColor(change: number | null): string {
   if (change === null) return '#475569';
-  const strength = Math.min(Math.abs(change) / 5, 1);
-  const hue = change >= 0 ? 152 : 350;
-  return `hsl(${hue} ${42 + strength * 48}% ${26 + strength * 10}%)`;
+  if (Math.abs(change) < 0.05) return '#475569';
+  const strength = Math.min(Math.abs(change) / 3, 1);
+  const hue = change > 0 ? 145 : 4;
+  return `hsl(${hue} ${78 + strength * 18}% ${29 + strength * 20}%)`;
 }
 
 function formatMarketCap(value: number): string {
@@ -146,7 +151,7 @@ export function MarketHeatmap() {
     refetchInterval: 5 * 60 * 1000,
   });
   const companies = useMemo(() => (data ?? []).flatMap(({ sector, companies }) =>
-    companies.flatMap((company) => company.marketCap
+    companies.flatMap((company) => company.marketCap !== null && company.marketCap >= MIN_MAP_MARKET_CAP
       ? [{ ...company, marketCap: company.marketCap, sector }]
       : []),
   ), [data]);
@@ -215,7 +220,9 @@ export function MarketHeatmap() {
     )
     : movers;
   const rankedMovers = useMemo(() => {
-    const known = filteredCompanies.filter((company) => company.changePercent !== null);
+    const known = filteredCompanies.filter((company) =>
+      POPULAR_SYMBOLS.has(company.symbol) && company.changePercent !== null,
+    );
     const gainers = [...known].sort((a, b) => (b.changePercent ?? 0) - (a.changePercent ?? 0)).slice(0, 3);
     const losers = [...known].sort((a, b) => (a.changePercent ?? 0) - (b.changePercent ?? 0)).slice(0, 3);
     return { gainers, losers };

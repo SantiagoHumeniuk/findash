@@ -44,7 +44,7 @@ const SidebarHeaderContent = React.memo(({ config }: { config: Config }) => {
         <SidebarMenuItem>
           {/* The link carries the button styles: a button inside a link is invalid HTML. */}
           <SidebarMenuButton asChild size="lg" className="hover:bg-primary/5 transition-all duration-300">
-            <NavLink to="/" className="flex items-center gap-2 group" aria-label={`${config.app.name}, inicio`}>
+            <NavLink to="/inicio" className="flex items-center gap-2 group" aria-label={`${config.app.name}, inicio`}>
               <div className="text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg shrink-0">
                 <img src="/logo-128.png" alt="Logo" width="28" height="28" className="size-7 object-contain" />
               </div>

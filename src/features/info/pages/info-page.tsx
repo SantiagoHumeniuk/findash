@@ -50,10 +50,10 @@ const InfoPage: React.FC = () => {
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Button size="lg" asChild>
-              <Link to={isLoggedIn ? '/dashboard' : '/register'}>Crear cuenta gratis</Link>
+              <Link to={isLoggedIn ? '/inicio' : '/register'}>Crear cuenta gratis</Link>
             </Button>
             <Button size="lg" variant="outline" asChild>
-              <a href="#demo-en-vivo">Probar demo en vivo</a>
+              <Link to={isLoggedIn ? '/inicio' : '/login'}>Probar demo en vivo</Link>
             </Button>
           </div>
         </div>
@@ -72,7 +72,7 @@ const InfoPage: React.FC = () => {
             Creá tu cuenta gratuita en menos de un minuto y empezá a evaluar tu cartera con datos objetivos.
           </p>
           <Button size="lg" asChild className="mt-7">
-            <Link to={isLoggedIn ? '/dashboard' : '/register'}>Crear Cuenta Gratis</Link>
+            <Link to={isLoggedIn ? '/inicio' : '/register'}>Crear Cuenta Gratis</Link>
           </Button>
         </div>
       </section>

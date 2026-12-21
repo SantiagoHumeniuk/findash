@@ -208,16 +208,17 @@ export async function fetchSectorStats(sector: string, session: YahooSession): P
   return summarizeSector(sector, rows);
 }
 
-const HEATMAP_COMPANIES_PER_SECTOR = 12;
+const HEATMAP_COMPANIES_PER_SECTOR = 30;
+const HEATMAP_MIN_MARKET_CAP = 2_000_000_000;
 
-/** Largest US companies of each sector, for the market map. */
+/** Largest liquid US companies by sector; excludes small caps with little market coverage. */
 export async function fetchHeatmap(session: YahooSession) {
   const sectors = await mapWithConcurrency(SCREENER_SECTORS, 4, async (sector) => {
     try {
       const { rows } = await runScreener({
         region: "us",
         sector,
-        filters: [],
+        filters: [{ field: "marketCap", min: HEATMAP_MIN_MARKET_CAP, max: null }],
         sortField: "marketCap",
         sortDescending: true,
         offset: 0,
