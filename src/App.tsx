@@ -36,7 +36,7 @@ export default function App() {
                   aria-label="Abrir navegación"
                   className="size-11 rounded-xl border border-border/70 bg-background/70 text-foreground shadow-sm"
                 />
-                <Link to="/" className="flex min-w-0 items-center gap-2 rounded-md font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Link to="/inicio" className="flex min-w-0 items-center gap-2 rounded-md font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <img src="/logo-128.png" alt="" width="28" height="28" className="size-7 shrink-0 object-contain" />
                   <span className="truncate">FinDash</span>
                 </Link>

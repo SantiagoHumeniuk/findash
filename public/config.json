@@ -285,9 +285,10 @@
         "label": "",
         "items": [
           {
-            "to": "/",
+            "to": "/inicio",
             "label": "Inicio",
-            "icon": "Home"
+            "icon": "Home",
+            "requiresAuth": true
           }
         ]
       },

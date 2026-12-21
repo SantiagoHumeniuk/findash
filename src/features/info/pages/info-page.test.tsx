@@ -23,6 +23,16 @@ vi.mock('../../../hooks/use-auth', () => ({
 
 vi.mock('../../../hooks/use-config', () => ({
   useConfig: () => ({
+    plans: {
+      freeTierSymbols: ['NVDA', 'AMD', 'MSFT'],
+      roleLimits: { basico: 5, plus: 150, premium: 500, administrador: 100000 },
+      portfolioLimits: { basico: 1, plus: 10, premium: 30, administrador: 10000 },
+      alertLimits: { basico: 3, plus: 50, premium: 250, administrador: 10000 },
+    },
+    dashboard: {
+      maxTickersToCompare: { basico: 3, plus: 10, premium: 25, administrador: 50 },
+    },
+    payment: { pricing: { plus: 5000, premium: 10000 } },
     infoPage: {
       hero: {
         title: 'Inicio',
@@ -64,6 +74,11 @@ describe('InfoPage', () => {
     );
 
     expect(screen.getByRole('heading', { name: /FinDash: Compará acciones/ })).toBeInTheDocument();
-    expect(screen.getByText('Mercado en vivo')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Probar demo en vivo' })).toHaveAttribute('href', '/login');
+    expect(screen.getByText('Acciones más seguidas')).toBeInTheDocument();
+    expect(screen.getByText('Básico')).toBeInTheDocument();
+    expect(screen.getByText('Plus')).toBeInTheDocument();
+    expect(screen.getByText('Premium')).toBeInTheDocument();
+    expect(screen.queryByText(/Bonificado 100%/)).not.toBeInTheDocument();
   });
 });
